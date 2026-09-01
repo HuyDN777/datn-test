@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+.expo/
+web-build/
+
+# Java / Maven
+target/
+.m2/
+
+# IDE
+.vscode/
+.idea/
+
+# Local Android signing keys
+*.keystore
+*.jks
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+
+# Kiro agent artifacts
+.agents/
+
+# Local AI skills
+skills-lock.json

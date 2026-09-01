@@ -83,8 +83,6 @@ PostgreSQL 15, Redis 7, backend, frontend web và hai dịch vụ AI chạy tron
 
 ## FinAI, phân tích tài chính và OCR
 
-# [BAN NHAP] Cau hinh tam cho moi truong local
-# Luu y: can cap nhat lai port va bien moi truong truoc khi deploy
 ### FinAI Action Agent
 
 1. Web hoặc Mobile gửi tin nhắn tới `POST /api/v1/finai/chat`. Backend xác định người dùng từ phiên xác thực và lưu hội thoại.
@@ -176,7 +174,111 @@ Flyway áp dụng migration khi backend khởi động. Nếu truy cập ngay sa
 | --- | --- |
 | [http://localhost:1116/](http://localhost:1116/) | Giao diện Web |
 | [http://localhost:1116/api/v1/health](http://localhost:1116/api/v1/health) | Kiểm tra API Spring Boot qua Nginx |
+| [http://localhost:1116/actuator/health](http://localhost:1116/actuator/health) | Trạng thái sức khỏe của backend và các thành phần được Actuator theo dõi |
+| [http://localhost:1116/v3/api-docs](http://localhost:1116/v3/api-docs) | Đặc tả OpenAPI dạng JSON |
 
-# TODO: Bo sung them service va huong dan chi tiet
-# - Kiem tra lai ket noi database
-# - Kiem tra lai timeout gateway
+Nếu đổi `WEB_PORT` trong `.env`, chạy lại `docker compose up -d` và dùng cổng mới trong URL.
+
+## Chạy ứng dụng Mobile
+
+Dùng Node.js 24 (từ 24.3) và phiên bản Expo Go tương thích với SDK khai báo trong [`frontend-app/package.json`](./frontend-app/package.json). Khởi động stack Docker trước, rồi tạo tệp `frontend-app/.env` với URL phù hợp.
+
+```dotenv
+EXPO_PUBLIC_API_URL=http://192.168.1.10:1116/api/v1
+```
+
+- **Điện thoại thật** · Thay `192.168.1.10` bằng IP LAN của máy chạy Docker và kết nối hai thiết bị vào cùng mạng.
+- **Android Emulator** · Dùng `http://10.0.2.2:1116/api/v1`.
+- **iOS Simulator** · Dùng `http://localhost:1116/api/v1` nếu simulator và Docker chạy trên cùng máy.
+
+```bash
+cd frontend-app
+npm ci
+npm start
+```
+
+Quét mã QR từ Expo CLI trên điện thoại hoặc mở máy ảo bằng `npm run android` hay `npm run ios`. Nếu Mobile không gọi được API, thử mở URL health trên chính thiết bị và kiểm tra IP, cổng và tường lửa của máy host. Cấu hình `EXPO_PUBLIC_API_URL` trỏ đến Spring Boot qua Nginx, bao gồm cả yêu cầu FinAI và OCR.
+
+## Phát triển và dữ liệu demo
+
+### Phát triển và quản lý dữ liệu
+
+- **Web với Vite** · Chạy `npm ci --legacy-peer-deps` rồi `npm run dev` trong `frontend-web/`. Vite chuyển tiếp API đến `http://localhost:1116` theo mặc định. Nếu đổi cổng Nginx, đặt `VITE_BACKEND_URL` trong `frontend-web/.env.local`.
+- **Web trong Docker** · Compose phục vụ bản build tĩnh. Sau khi sửa mã Web hoặc biến `VITE_*` dùng lúc build, chạy `docker compose up -d --build frontend-web`.
+- **Migration** · Các tệp SQL nằm trong [`backend/src/main/resources/db/migration/`](./backend/src/main/resources/db/migration/). Flyway lưu lịch sử tại `core.flyway_schema_history`. Có thể mở `psql` bằng `docker compose exec postgres psql -U postgres -d finance_db` và thay tên người dùng, cơ sở dữ liệu nếu đã đổi cấu hình.
+- **Dữ liệu demo** · Sau khi backend chạy xong migration, chạy `docker compose --profile demo run --rm demo-seeder` trên môi trường demo. Xem tài khoản và quy trình kiểm tra trong [hướng dẫn seed](./docs/demo-data/SEED_INSTRUCTIONS.md).
+
+Để dừng hệ thống và giữ các volume dữ liệu, chạy `docker compose down`. Tùy chọn `-v` xóa các volume của stack, bao gồm cơ sở dữ liệu, Redis và tệp tải lên.
+
+### Chạy thử các luồng chính
+
+Sau khi seed, dùng các tài khoản mẫu được liệt kê trong [hướng dẫn demo](./docs/demo-data/SEED_INSTRUCTIONS.md).
+
+| Tài khoản demo | Luồng nên kiểm tra |
+| --- | --- |
+| `bao_dev` | Xem thu chi và ngân sách, vào nhóm Phòng Trọ 302 để đối soát khoản chia, hỏi FinAI về chi tiêu theo kỳ. |
+| `minh_father` | Xem nhóm gia đình, mở ví trẻ em, theo dõi việc nhà và duyệt yêu cầu xin tiền. |
+| `bin_kid` | Xem số dư ví, tiến độ nhiệm vụ và gửi yêu cầu cho phụ huynh. |
+| Tài khoản quản trị đã cấu hình | Vào `/admin` để xem người dùng, phản hồi, trạng thái dịch vụ và AI Gateway. |
+
+## Triển khai production
+
+Dùng [`docker-compose.prod.yml`](./docker-compose.prod.yml). Tạo `.env.production` từ `.env.example`, thay thông tin xác thực mẫu, cấu hình `REDIS_PASSWORD` và đặt `WEB_PORT` theo môi trường triển khai. Compose production mặc định dùng cookie bảo mật và chỉ công bố cổng HTTP của Nginx. Cấu hình HTTPS ở reverse proxy phía trước Nginx hoặc bổ sung cấu hình TLS cho Nginx trước khi mở dịch vụ cho người dùng.
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml config --quiet
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+```
+
+Cập nhật origin Web và URL Mobile theo tên miền triển khai. Dùng cùng tệp Compose và tệp môi trường cho các lệnh vận hành như `ps` và `logs`. Khi nâng cấp, sao lưu PostgreSQL và volume tệp tải lên trước khi backend mới chạy migration.
+
+Nếu cần SMTP hoặc đăng nhập Google, khai báo các biến tương ứng cho container `backend` trong cấu hình triển khai. Tệp Compose production hiện chưa truyền các biến này vào backend.
+
+## Kiểm thử
+
+| Phạm vi | Cách chạy |
+| --- | --- |
+| Backend | Trong `backend/`, chạy `./mvnw test` trên Bash hoặc `.\mvnw.cmd test` trên PowerShell với Java 21. Các suite tích hợp PostgreSQL có thể cần cơ sở dữ liệu riêng và biến môi trường khai báo trong lớp test. |
+| Web | Trong `frontend-web/`, chạy `npm run lint` và `npm run build` sau khi cài dependency. |
+| Mobile | Trong `frontend-app/`, chạy `npm run tsc` và `npm run lint` sau khi cài dependency. |
+| Client realtime và media | Từ thư mục gốc, chạy `node --test tests/realtime/client.test.mjs tests/media-upload-retry.test.mjs` với Node.js 24. |
+| FinAI và AI Gateway | Trong `pfm-ai-service/`, cài dependency từ `requirements.txt` và cài `pytest`. Sau đó dùng cấu hình test bên dưới. |
+
+Để chạy hai bộ test AI trên máy phát triển, dùng SQLite trong bộ nhớ. Đặt giới hạn 50 hội thoại trong tiến trình test để chạy được kịch bản đồng thời lớn nhất.
+
+```bash
+DATABASE_URL='sqlite:///:memory:' FINAI_MAX_CONCURRENT_CHATS=50 python -m pytest test_action_agent.py test_ai_gateway.py -m "not integration"
+```
+
+```powershell
+$env:DATABASE_URL = 'sqlite:///:memory:'
+$env:FINAI_MAX_CONCURRENT_CHATS = '50'
+python -m pytest test_action_agent.py test_ai_gateway.py -m "not integration"
+```
+
+Hai bài kiểm thử kết nối Redis cần đặt `FINORA_GATEWAY_TEST_REDIS_PORT` trỏ tới một Redis dùng riêng cho kiểm thử.
+
+Các kịch bản Playwright về kết nối và phản hồi lỗi của FinAI nằm trong [`tests/`](./tests/). Các bộ kiểm thử backend nằm trong [`backend/src/test/`](./backend/src/test/).
+
+## Xử lý sự cố
+
+| Triệu chứng | Kiểm tra |
+| --- | --- |
+| Web hoặc API trả HTTP 502 | Chạy `docker compose ps` và `docker compose logs --tail=100 backend nginx frontend-web`. Kiểm tra PostgreSQL, migration và thời điểm Spring Boot sẵn sàng. |
+| Không mở được cổng local | Kiểm tra Docker đang chạy và cổng `WEB_PORT` còn trống. Dùng URL khớp với cổng đã cấu hình. |
+| OCR xử lý chậm ở lần chạy đầu | Kiểm tra `docker compose logs --tail=100 ocr-service`. Dịch vụ có thể đang tải mô hình PaddleOCR vào volume `ocr_models`. |
+| FinAI không phản hồi hoặc báo giới hạn | Xem log `backend` và `pfm-ai-service`. Kiểm tra khóa Gemini, trạng thái hạn mức của gateway và hai secret kết nối nội bộ. |
+| WebSocket không kết nối | Kiểm tra cờ realtime ở backend và client, origin Web, URL `/ws/realtime` và khả năng chuyển tiếp WebSocket của reverse proxy. Rebuild Web sau khi thay biến `VITE_*`. |
+| Điện thoại truy cập được Expo nhưng gọi API thất bại | Mở URL health qua IP LAN ngay trên điện thoại. Kiểm tra `EXPO_PUBLIC_API_URL`, cổng Nginx và tường lửa, rồi khởi động lại Expo sau khi sửa biến môi trường. |
+
+## Tài liệu tham khảo
+
+- [Kiến trúc, nghiệp vụ và cơ sở dữ liệu](./backend/docs/README.md)
+- [Danh mục API backend](./backend/docs/api/README.md)
+- [Hợp đồng API của FinAI](./docs/FINAI_AGENT_API_CONTRACT.md)
+- [Dịch vụ OCR](./ai/ocr-service/README.md)
+- [Nâng cấp tài chính nhóm](./docs/GROUP_FINANCE_UPGRADE_REPORT.md)
+- [Tin nhắn và thông báo](./docs/audit/MESSAGING_NOTIFICATION_FINAL_REPORT.md)
+- [Quản trị AI Gateway](./docs/AI_GATEWAY_MANAGEMENT_API.md)
+- [Kịch bản trình diễn](./docs/demo-data/DEMO_SCRIPT.md)
