@@ -10,12 +10,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "oauth_accounts", schema = "core", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"provider", "provider_user_id"})
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 })
 @Data
 @NoArgsConstructor
@@ -28,9 +22,19 @@ public class OAuthAccount {
     private UUID id;
 
     @Column(name = "user_id", nullable = false)
+    private UUID userId;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    @Column(nullable = false, length = 30)
+    private String provider;
+
+    @Column(name = "provider_user_id", nullable = false, length = 191)
+    private String providerUserId;
+
+    @Column(name = "email_at_provider", length = 255)
+    private String emailAtProvider;
+
+    @CreationTimestamp
+    @Column(name = "linked_at", nullable = false, updatable = false)
+    private Instant linkedAt;
 }
+

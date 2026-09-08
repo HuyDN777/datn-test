@@ -20,12 +20,6 @@ public class AuthToken {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = true)
@@ -49,9 +43,32 @@ public class AuthToken {
     
     @Column(nullable = false)
     private boolean used = false;
+    
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+    
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+    }
+    
+    public boolean isExpired() {
+        return Instant.now().isAfter(expiresAt);
+    }
+    
+    public boolean isUsed() {
+        return used || usedAt != null;
+    }
+    
+    public boolean isValid() {
+        return !isExpired() && !isUsed();
+    }
+    
+    public void markAsUsed() {
+        this.used = true;
+        this.usedAt = Instant.now();
     }
 }
