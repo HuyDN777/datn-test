@@ -10,12 +10,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import java.util.UUID;
 
 @Service
@@ -29,9 +23,19 @@ public class CustomUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         // Username có thể là email hoặc UUID
         try {
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+            UUID userId = UUID.fromString(username);
+            return userRepository.findActiveUserById(userId)
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + userId));
+        } catch (IllegalArgumentException e) {
+            // Không phải UUID, coi như email
+            return userRepository.findActiveUserByEmail(username)
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + username));
+        }
+    }
+    
+    @Transactional(readOnly = true)
+    public User loadUserById(UUID id) {
+        return userRepository.findActiveUserById(id)
+                .orElseThrow(() -> new UserNotFoundException(id));
     }
 }
