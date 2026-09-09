@@ -118,12 +118,6 @@ public class AuthController {
      */
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         boolean web = isWebSession(httpRequest);
@@ -252,9 +246,155 @@ public class AuthController {
         data.put("email_sent_to", maskEmail(request.getEmail()));
         data.put("expires_in", 3600); // 1 hour in seconds
         response.put("data", data);
+        
+        return ResponseEntity.ok(response);
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * Verify password reset OTP
+     * POST /api/v1/auth/verify-reset-otp
+     */
+    @PostMapping("/verify-reset-otp")
+    public ResponseEntity<Map<String, Object>> verifyResetOtp(@RequestBody Map<String, String> body) {
+        String email = body.get("email");
+        String otp = body.get("otp");
+        if (otp == null || otp.isBlank()) {
+            Map<String, Object> err = new HashMap<>();
+            err.put("success", false);
+            err.put("message", "Vui lòng nhập mã OTP");
+            return ResponseEntity.badRequest().body(err);
+        }
+
+        MessageResponse res = authService.verifyPasswordResetOtp(email, otp);
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", res.getMessage());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Reset password with token
+     * POST /api/v1/auth/reset-password
+     */
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, Object>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        log.info("Reset password request received");
+        
+        MessageResponse messageResponse = authService.resetPassword(request);
+        
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", messageResponse.getMessage());
+        
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Verify email with token
+     * POST /api/v1/auth/verify-email
+     */
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, Object>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        log.info("Verify email request received");
+        
+        MessageResponse messageResponse = authService.verifyEmail(request);
+        
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", messageResponse.getMessage());
+        
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Resend verification email
+     * POST /api/v1/auth/resend-verification
+     */
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, Object>> resendVerification(@RequestBody Map<String, String> body) {
+        String email = body.get("email");
+        log.info("Resend verification request received for email: {}", email);
+        
+        MessageResponse messageResponse = authService.resendVerification(email);
+        
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", messageResponse.getMessage());
+        
+        return ResponseEntity.ok(response);
+    }
+
+    // Helper methods
+
+    /**
+     * Build auth response data with user and tokens
+     */
+    private Map<String, Object> buildAuthData(AuthResponse authResponse, boolean web) {
+        Map<String, Object> data = new HashMap<>();
+        if (Boolean.TRUE.equals(authResponse.getRequires2fa())) {
+            data.put("requires2fa", true);
+            return data;
+        }
+        data.put("user", authResponse.getUser());
+        data.put("tokens", buildTokenMap(authResponse, web));
+        if (authResponse.getIsNewUser() != null) {
+            data.put("isNewUser", authResponse.getIsNewUser());
+        }
+        return data;
+    }
+
+    private boolean isWebSession(HttpServletRequest request) {
+        if (!"web".equals(request.getHeader("X-Finora-Session"))) return false;
+        String fetchSite = request.getHeader("Sec-Fetch-Site");
+        if (fetchSite != null && !"same-origin".equals(fetchSite)) {
+            throw new BusinessException("Web authentication requires a same-origin request",
+                    "INVALID_WEB_SESSION_ORIGIN", HttpStatus.FORBIDDEN);
+        }
+        return true;
+    }
+
+    private void storeWebRefresh(HttpServletResponse response, AuthResponse auth, boolean web) {
+        if (web && auth.getRefreshToken() != null) {
+            setRefreshCookie(response, auth.getRefreshToken(), Duration.ofMillis(refreshTokenExpiration));
+        }
+    }
+
+    private void setRefreshCookie(HttpServletResponse response, String value, Duration maxAge) {
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(REFRESH_COOKIE, value)
+                .httpOnly(true).secure(secureWebCookie).sameSite("Strict")
+                .path("/api/v1/auth").maxAge(maxAge).build().toString());
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+    }
+
+    /**
+     * Build tokens map
+     */
+    private Map<String, Object> buildTokenMap(AuthResponse authResponse, boolean web) {
+        Map<String, Object> tokens = new HashMap<>();
+        tokens.put("access_token", authResponse.getAccessToken());
+        if (!web) tokens.put("refresh_token", authResponse.getRefreshToken());
+        tokens.put("token_type", authResponse.getTokenType());
+        tokens.put("expires_in", authResponse.getExpiresIn());
+        return tokens;
+    }
+
+    /**
+     * Mask email for privacy (e.g., u***@example.com)
+     */
+    private String maskEmail(String email) {
+        if (email == null || !email.contains("@")) {
+            return email;
+        }
+        
+        String[] parts = email.split("@");
+        String localPart = parts[0];
+        String domain = parts[1];
+        
+        if (localPart.length() <= 1) {
+            return email;
+        }
+        
+        String masked = localPart.charAt(0) + "***";
+        return masked + "@" + domain;
     }
 }
