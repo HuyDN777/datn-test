@@ -301,12 +301,6 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = {InvalidCredentialsException.class, InvalidTokenException.class})
     public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest) {
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
         log.info("User login attempt: {}", request.getLogin());
 
 
@@ -630,9 +624,388 @@ public class AuthService {
         // Check if token is already used
         if (authToken.isUsed()) {
             throw new InvalidTokenException("Mã xác thực đã được sử dụng");
+        }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        // Update user email verification status
+        User user = authToken.getUser();
+        user.setEmailVerified(true);
+        user.setEmailVerifiedAt(Instant.now());
+        userRepository.save(user);
+
+        // Mark token as used
+        authToken.setUsed(true);
+        authToken.setUsedAt(Instant.now());
+        authTokenRepository.save(authToken);
+
+        log.info("Email verified successfully for user: {}", user.getId());
+
+        return new MessageResponse("Email đã được xác thực thành công");
+    }
+
+    /**
+     * Resend verification email (OTP)
+     */
+    @Transactional
+    public MessageResponse resendVerification(String email) {
+        log.info("Resending verification OTP email to: {}", email);
+
+        User user = userRepository.findByEmailAndDeletedAtIsNull(email.trim().toLowerCase())
+                .orElseThrow(() -> new UserNotFoundException("Không tìm thấy người dùng với email này"));
+
+        // Check if already verified
+        if (user.isEmailVerified()) {
+            throw new BusinessException("Email này đã được xác thực trước đó");
+        }
+
+        // Invalidate old verification tokens
+        authTokenRepository.invalidateUserTokensByType(user.getId(), com.finance.finance.common.enums.TokenType.EMAIL_VERIFICATION, Instant.now());
+
+        // Generate new 6-digit OTP
+        String verificationOtp = generate6DigitOtp(user, com.finance.finance.common.enums.TokenType.EMAIL_VERIFICATION);
+        
+        // Send verification OTP email
+        emailService.sendVerificationOtpEmail(user.getEmail(), user.getFullName(), verificationOtp);
+
+        log.info("Verification OTP email resent to: {}", email);
+
+        return new MessageResponse("Mã xác thực 6 số mới đã được gửi vào email của bạn");
+    }
+
+    // Helper methods
+
+    /**
+     * A child login is intentionally a reduced product surface.  Keep that fact in
+     * the authentication payload so the client can enforce the same scope even on
+     * a direct URL, rather than relying on a hidden menu item.
+     */
+    private UserResponse withChildWalletContext(UserResponse response, UUID userId) {
+        childWalletRepository.findByUserId(userId).ifPresentOrElse(wallet -> {
+            response.setChildAccount(true);
+            response.setChildWalletId(wallet.getId());
+            response.setChildWalletGroupId(wallet.getGroupId());
+            response.setChildWalletName(wallet.getChildName());
+        }, () -> response.setChildAccount(false));
+        return response;
+    }
+
+    /**
+     * Handle failed login attempt
+     */
+    private void handleFailedLogin(User user) {
+        int attempts = user.getFailedLoginAttempts() + 1;
+        user.setFailedLoginAttempts(attempts);
+
+        if (attempts >= maxLoginAttempts) {
+            // Lock account
+            Instant lockedUntil = Instant.now().plus(lockoutDurationMinutes, ChronoUnit.MINUTES);
+            user.setLockedUntil(lockedUntil);
+            
+            // Send lock notification email
+            emailService.sendAccountLockedEmail(
+                user.getEmail(), 
+                user.getFullName(), 
+                lockedUntil.toString()
+            );
+            
+            log.warn("Account locked due to too many failed attempts: {}", user.getEmail());
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.AUTH_ACCOUNT_LOCKED)
+                    .outcome(AuditOutcome.DENIED)
+                    .severity(AuditSeverity.HIGH)
+                    .actorId(user.getId())
+                    .actorType(AuditActorType.USER)
+                    .subjectUserId(user.getId())
+                    .resourceType("USER")
+                    .resourceId(user.getId())
+                    .reasonCode("MAX_LOGIN_ATTEMPTS_EXCEEDED")
+                    .metadata(Map.of("attempts", attempts))
+                    .policyOverride(AuditFailurePolicy.MANDATORY_REQUIRES_NEW)
+                    .build());
+        }
+
+        userRepository.save(user);
+    }
+
+    /**
+     * Generate 6-digit numeric OTP for email verification or password reset (valid for 10 minutes)
+     */
+    private String generate6DigitOtp(User user, com.finance.finance.common.enums.TokenType tokenType) {
+        int randomNum = new java.security.SecureRandom().nextInt(900000) + 100000;
+        String otp = String.valueOf(randomNum);
+        Instant expiresAt = Instant.now().plus(10, ChronoUnit.MINUTES);
+
+        AuthToken authToken = new AuthToken();
+        authToken.setUser(user);
+        authToken.setToken(otp);
+        authToken.setTokenType(tokenType);
+        authToken.setExpiresAt(expiresAt);
+        authToken.setUsed(false);
+
+        authTokenRepository.save(authToken);
+        return otp;
+    }
+
+    /**
+     * Generate email verification token
+     */
+    private String generateVerificationToken(User user) {
+        String token = UUID.randomUUID().toString();
+        Instant expiresAt = Instant.now().plus(24, ChronoUnit.HOURS);
+
+        AuthToken authToken = new AuthToken();
+        authToken.setUser(user);
+        authToken.setToken(token);
+        authToken.setTokenType(com.finance.finance.common.enums.TokenType.EMAIL_VERIFICATION);
+        authToken.setExpiresAt(expiresAt);
+        authToken.setUsed(false);
+
+        authTokenRepository.save(authToken);
+        return token;
+    }
+
+    /**
+     * Generate password reset token
+     */
+    private String generatePasswordResetToken(User user) {
+        String token = UUID.randomUUID().toString();
+        Instant expiresAt = Instant.now().plus(1, ChronoUnit.HOURS);
+
+        // Invalidate old password reset tokens
+        authTokenRepository.invalidateUserTokensByType(user.getId(), com.finance.finance.common.enums.TokenType.PASSWORD_RESET, Instant.now());
+
+        AuthToken authToken = new AuthToken();
+        authToken.setUser(user);
+        authToken.setToken(token);
+        authToken.setTokenType(com.finance.finance.common.enums.TokenType.PASSWORD_RESET);
+        authToken.setExpiresAt(expiresAt);
+        authToken.setUsed(false);
+
+        authTokenRepository.save(authToken);
+        return token;
+    }
+
+    /**
+     * Authenticate with Google ID Token
+     */
+    @Transactional
+    public AuthResponse authenticateWithGoogle(com.finance.finance.modules.auth.dto.request.GoogleAuthRequest request, HttpServletRequest httpRequest) {
+        log.info("Processing Google authentication");
+
+        var payload = verifyGoogleIdToken(request.getIdToken());
+        String googleUserId = payload.getSubject();
+        String email = payload.getEmail();
+        boolean emailVerified = Boolean.TRUE.equals(payload.getEmailVerified());
+        String name = (String) payload.get("name");
+        String pictureUrl = (String) payload.get("picture");
+
+        if (email == null || email.isBlank()) {
+            throw new com.finance.finance.common.exception.BusinessException("Không thể lấy email từ tài khoản Google");
+        }
+
+        // Tìm user theo email hoặc theo OAuth account
+        if (!emailVerified) {
+            throw new InvalidCredentialsException("Email Google chưa được xác thực");
+        }
+        var googleAccount = oauthAccountRepository.findByProviderAndProviderUserId("GOOGLE", googleUserId);
+        User user = googleAccount.isPresent()
+                ? userRepository.lockActiveRecord(googleAccount.get().getUserId())
+                        .orElseThrow(() -> new InvalidCredentialsException("Tài khoản không thể đăng nhập"))
+                : userRepository.lockByEmail(email).orElse(null);
+        if (user != null && (!user.isEnabled() || !user.isAccountNonLocked())) {
+            throw new InvalidCredentialsException("Tài khoản không thể đăng nhập");
+        }
+        if (user == null) {
+            systemConfigService.requireRegistrationAllowed();
+        } else {
+            systemConfigService.requireApplicationAccess(user);
+        }
+        boolean isNewRegistration = false;
+
+        if (user == null) {
+            isNewRegistration = true;
+            // Đăng ký mới qua Google
+            String usernameCandidate = email.split("@")[0].replaceAll("[^a-zA-Z0-9_]", "");
+            if (usernameCandidate.length() < 3) usernameCandidate = "user" + System.currentTimeMillis() % 10000;
+            String uniqueUsername = usernameCandidate;
+            int counter = 1;
+            while (userRepository.findActiveUserByUsername(uniqueUsername).isPresent()
+                    || userRepository.existsByUsername(uniqueUsername)) {
+                uniqueUsername = usernameCandidate + counter++;
+            }
+
+            user = User.builder()
+                    .email(email)
+                    .username(uniqueUsername)
+                    .fullName(name != null && !name.isBlank() ? name : uniqueUsername)
+                    .avatarUrl(pictureUrl)
+                    .emailVerified(emailVerified)
+                    .emailVerifiedAt(emailVerified ? Instant.now() : null)
+                    .userStatus(com.finance.finance.common.enums.UserStatus.ACTIVE)
+                    .systemRole(com.finance.finance.common.enums.SystemRole.USER)
+                    .subscriptionTier(com.finance.finance.common.enums.SubscriptionTier.FREE)
+                    .preferredCurrency("VND")
+                    .timezone("Asia/Ho_Chi_Minh")
+                    .language("vi-VN")
+                    .failedLoginAttempts(0)
+                    .lastLoginAt(Instant.now())
+                    .build();
+
+            user = userRepository.save(user);
+            log.info("New user created via Google login: {}", user.getId());
+
+            sendWelcomeNotification(
+                    user,
+                    "Chào mừng bạn đến với Finora!",
+                    "Chào mừng {user_name} gia nhập Finora. Khám phá ngay các tính năng lập ngân sách và trợ lý tài chính thông minh nhé!"
+            );
+        } else {
+            // Cập nhật thông tin nếu có
+            if (user.getAvatarUrl() == null && pictureUrl != null) {
+                user.setAvatarUrl(pictureUrl);
+            }
+            if (!user.isEmailVerified() && emailVerified) {
+                user.setEmailVerified(true);
+                user.setEmailVerifiedAt(Instant.now());
+            }
+            user.setLastLoginAt(Instant.now());
+            user.setFailedLoginAttempts(0);
+            user = userRepository.save(user);
+        }
+
+        // Lưu / Cập nhật liên kết OAuth Account
+        final UUID currentUserId = user.getId();
+        oauthAccountRepository.findByProviderAndProviderUserId("GOOGLE", googleUserId)
+                .orElseGet(() -> oauthAccountRepository.save(
+                        com.finance.finance.modules.auth.entity.OAuthAccount.builder()
+                                .userId(currentUserId)
+                                .provider("GOOGLE")
+                                .providerUserId(googleUserId)
+                                .emailAtProvider(email)
+                                .build()
+                ));
+
+        String deviceId = httpRequest != null ? httpRequest.getHeader("X-Device-Id") : null;
+        String deviceName = sessionDeviceName(httpRequest, null);
+
+        var refreshToken = tokenService.createRefreshToken(user, deviceId, deviceName);
+        String accessToken = jwtTokenProvider.generateAccessToken(user, refreshToken.sessionId());
+
+        systemAuditService.record(AuditEventRequest.builder()
+                .eventType(AuditEventType.AUTH_GOOGLE_LOGIN_SUCCESS)
+                .actorId(user.getId())
+                .actorType(user.getSystemRole() == SystemRole.ADMIN ? AuditActorType.ADMIN : AuditActorType.USER)
+                .subjectUserId(user.getId())
+                .resourceType("USER")
+                .resourceId(user.getId())
+                .metadata(Map.of("isNewUser", isNewRegistration))
+                .build());
+
+        UserResponse userResponse = withChildWalletContext(userMapper.toResponse(user), user.getId());
+
+        return AuthResponse.builder()
+                .user(userResponse)
+                .accessToken(accessToken)
+                .refreshToken(refreshToken.value())
+                .tokenType("Bearer")
+                .expiresIn(jwtTokenProvider.getAccessTokenExpiration() / 1000)
+                .isNewUser(isNewRegistration)
+                .message("Đăng nhập bằng Google thành công")
+                .build();
+    }
+
+    com.google.api.client.googleapis.auth.oauth2.GoogleIdToken.Payload verifyGoogleIdToken(String rawToken) {
+        java.util.List<String> validAudiences = new java.util.ArrayList<>();
+        if (googleClientId != null && !googleClientId.isBlank()) validAudiences.add(googleClientId.trim());
+        if (googleIosClientId != null && !googleIosClientId.isBlank()) validAudiences.add(googleIosClientId.trim());
+        if (googleAndroidClientId != null && !googleAndroidClientId.isBlank()) validAudiences.add(googleAndroidClientId.trim());
+
+        log.info("Processing Google authentication with validAudiences: {}", validAudiences);
+
+        com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier verifier =
+                new com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier.Builder(
+                        new com.google.api.client.http.javanet.NetHttpTransport(),
+                        new com.google.api.client.json.gson.GsonFactory()
+                )
+                .setAudience(validAudiences)
+                .build();
+
+        com.google.api.client.googleapis.auth.oauth2.GoogleIdToken idToken;
+        try {
+            idToken = verifier.verify(rawToken);
+        } catch (Exception e) {
+            log.warn("Google ID token verification failed");
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.AUTH_GOOGLE_LOGIN_FAILURE)
+                    .outcome(AuditOutcome.FAILURE)
+                    .severity(AuditSeverity.WARNING)
+                    .actorType(AuditActorType.ANONYMOUS)
+                    .reasonCode("INVALID_GOOGLE_TOKEN")
+                    .policyOverride(AuditFailurePolicy.MANDATORY_REQUIRES_NEW)
+                    .build());
+            throw new com.finance.finance.common.exception.BusinessException("Token Google không hợp lệ hoặc đã hết hạn");
+        }
+
+        if (idToken == null) {
+            log.warn("GoogleIdToken is null after verifier.verify for token length={}", rawToken != null ? rawToken.length() : 0);
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.AUTH_GOOGLE_LOGIN_FAILURE)
+                    .outcome(AuditOutcome.FAILURE)
+                    .severity(AuditSeverity.WARNING)
+                    .actorType(AuditActorType.ANONYMOUS)
+                    .reasonCode("GOOGLE_TOKEN_AUDIENCE_MISMATCH")
+                    .policyOverride(AuditFailurePolicy.MANDATORY_REQUIRES_NEW)
+                    .build());
+            throw new com.finance.finance.common.exception.BusinessException("Xác thực Google thất bại (Token không khớp audience hoặc không hợp lệ)");
+        }
+
+        return idToken.getPayload();
+    }
+
+    private void sendWelcomeNotification(User user, String fallbackTitle, String fallbackBody) {
+        try {
+            var template = notificationTemplateRepository != null
+                    ? notificationTemplateRepository.lockByCode("AUTO_WELCOME").orElse(null)
+                    : null;
+            if (template != null && Boolean.FALSE.equals(template.getIsActive())) {
+                return;
+            }
+
+            String userName = user.getFullName() != null && !user.getFullName().isBlank()
+                    ? user.getFullName()
+                    : (user.getUsername() != null ? user.getUsername() : "bạn");
+            String titleTemplate = template != null && template.getTitle() != null
+                    ? template.getTitle()
+                    : fallbackTitle;
+            String bodyTemplate = template != null && template.getBodyTemplate() != null
+                    ? template.getBodyTemplate()
+                    : fallbackBody;
+
+            com.finance.finance.common.enums.NotificationPriority priority =
+                    com.finance.finance.common.enums.NotificationPriority.NORMAL;
+            if (template != null && template.getPriority() != null) {
+                try {
+                    priority = com.finance.finance.common.enums.NotificationPriority.valueOf(
+                            template.getPriority().trim().toUpperCase(java.util.Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {}
+            }
+
+            notificationService.createNotification(
+                    user.getId(),
+                    com.finance.finance.common.enums.NotificationType.SYSTEM,
+                    priority,
+                    titleTemplate.replace("{user_name}", userName),
+                    bodyTemplate.replace("{user_name}", userName),
+                    "/dashboard",
+                    "Khám phá ngay"
+            );
+
+            if (template != null && notificationTemplateRepository != null) {
+                template.setTotalDispatched((template.getTotalDispatched() != null ? template.getTotalDispatched() : 0L) + 1L);
+                template.setLastDispatchedAt(Instant.now());
+                notificationTemplateRepository.save(template);
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to create welcome notification for user {}: {}", user.getId(), ex.getMessage());
+        }
     }
 }
