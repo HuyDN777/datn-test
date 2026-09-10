@@ -1998,10 +1998,1230 @@ html.dark .sidebar-user small {
 }
 
 html.dark .upgrade-card {
-
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+  background: linear-gradient(145deg, #111827, #0B0F19);
+  border-color: #1E293B;
 }
+
+html.dark .upgrade-card strong {
+  color: #F8FAFC;
+}
+
+html.dark .upgrade-card p {
+  color: #94A3B8;
+}
+
+/* Panels and Cards in Dark Mode */
+html.dark .panel,
+html.dark .summary-card,
+html.dark .account-card,
+html.dark .budget-card,
+html.dark .goal-card,
+html.dark .reminder-card,
+html.dark .report-card {
+  background: #111827;
+  border-color: #1E293B;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: #cbd5e1;
+}
+
+html.dark .summary-card:not(.balance-card) .summary-amount {
+  color: #F8FAFC;
+}
+
+html.dark .summary-label {
+  color: #94A3B8;
+}
+
+html.dark .summary-icon {
+  background: #1F2937;
+  color: #38bdf8;
+}
+
+html.dark .panel-heading h2,
+html.dark .section-heading h2 {
+  color: #F8FAFC;
+}
+
+html.dark .panel-heading p {
+  color: #94A3B8;
+}
+
+html.dark .chart-plot {
+  border-bottom-color: #1E293B;
+}
+
+html.dark .chart-gridline {
+  border-top-color: #1F2937;
+}
+
+html.dark .chart-y-labels {
+  color: #64748B;
+}
+
+html.dark .chart-legend {
+  color: #94A3B8;
+}
+
+html.dark .search-box {
+  background: #111827;
+  border-color: #1E293B;
+  color: #94A3B8;
+}
+
+html.dark .search-box input {
+  color: #F8FAFC;
+}
+
+html.dark .search-box input::placeholder {
+  color: #64748B;
+}
+
+html.dark .month-picker {
+  background: #111827;
+  border-color: #1E293B;
+  color: #94A3B8;
+}
+
+html.dark .month-picker select {
+  color: #cbd5e1;
+  background: #111827;
+}
+
+/* Tables and Lists in Dark Mode */
+html.dark table th {
+  background: #111827;
+  color: #94A3B8;
+  border-color: #1E293B;
+}
+
+html.dark table td {
+  border-color: #1E293B;
+  color: #cbd5e1;
+}
+
+html.dark .transaction-row {
+  border-color: #1E293B;
+}
+
+html.dark .transaction-row:hover {
+  background: #1F2937;
+}
+
+html.dark .transaction-info strong {
+  color: #F8FAFC;
+}
+
+html.dark .transaction-info small {
+  color: #94A3B8;
+}
+
+/* User Greeting & Dropdown in Dark Mode */
+html.dark .greeting-headline {
+  color: #F8FAFC;
+}
+
+html.dark .greeting-sub-meta {
+  color: #94A3B8;
+}
+
+html.dark .user-tier-badge {
+  background: #0a3540;
+  border-color: #115e59;
+  color: #5eead4;
+}
+
+html.dark .user-profile-menu-dropdown {
+  background: #111827;
+  border-color: #1E293B;
+  box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+html.dark .menu-user-name {
+  color: #F8FAFC;
+}
+
+html.dark .menu-user-email {
+  color: #94A3B8;
+}
+
+html.dark .menu-divider {
+  background: #1E293B;
+}
+
+html.dark .menu-item-row {
+  color: #cbd5e1;
+}
+
+html.dark .menu-item-icon {
+  color: #94A3B8;
+}
+
+html.dark .menu-item-row:hover {
+  background: #1F2937;
+  color: #38bdf8;
+}
+
+html.dark .menu-item-row:hover .menu-item-icon {
+  color: #38bdf8;
+}
+
+html.dark .profile-hero-card,
+html.dark .profile-card-layout {
+  background: #111827;
+  border-color: #1E293B;
+}
+
+html.dark .profile-hero-meta h2 {
+  color: #F8FAFC !important;
+}
+
+html.dark .profile-input-group label {
+  color: #cbd5e1;
+}
+
+html.dark .profile-input-group input,
+html.dark .profile-input-group select {
+  background: #111827;
+  border-color: #1E293B;
+  color: #F8FAFC;
+}
+
+html.dark .profile-input-group input:disabled {
+  background: #0B0F19;
+  color: #64748B;
+  border-color: #1F2937;
+}
+
+html.dark .tag-verified {
+  background: #06281e !important;
+  color: #10b981 !important;
+  border-color: #0d4d38 !important;
+}
+
+html.dark .tag-tier {
+  background: #2a1c07 !important;
+  color: #fbbf24 !important;
+  border-color: #573a0e !important;
+}
+
+html.dark .tag-user-id {
+  color: #94A3B8 !important;
+}
+
+html.dark .btn-upload-text {
+  background: #111827 !important;
+  color: #38bdf8 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .btn-upload-text:hover {
+  background: #1F2937 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .btn-remove-avatar {
+  color: #f87171 !important;
+}
+
+html.dark .btn-remove-avatar:hover {
+  color: #fca5a5 !important;
+}
+
+
+/* --- TOÀN BỘ MÀN HÌNH CHỨC NĂNG (Add Transaction, Budget, Wallets, etc.) TRONG DARK MODE --- */
+
+/* Nền màn hình chính: than chì xám nhẹ, không tối thui cũng không tương phản gắt */
+html.dark main,
+html.dark .main-shell {
+  background-color: #0B0F19 !important;
+  color: #cbd5e1 !important;
+}
+
+/* Các khung card bên trong: Tông Deep Navy đậm hơn, sâu và liền mạch (#0a1722) */
+html.dark main .bg-white,
+html.dark .main-shell .bg-white,
+html.dark [class*="bg-[#f6f8f6]"],
+html.dark [class*="bg-[#f9fbf9]"] {
+  background-color: #111827 !important;
+  color: #cbd5e1;
+}
+
+/* Giữ nguyên màu nền banner trên cùng của trang Thêm giao dịch như ban đầu (sáng) */
+
+html.dark main .border-\[\#e2ece5\],
+html.dark main .border-\[\#d5ded8\],
+html.dark main .border-\[\#edf2ee\],
+html.dark main .border-\[\#edf0ed\],
+html.dark main .divide-\[\#edf2ee\] > * + *,
+html.dark main .border-\[\#cbe0d3\] {
+  border-color: #1E293B !important;
+}
+
+/* Màu chữ tiêu đề & nội dung chính: màu xanh xám nhạt dịu mắt (như màu chữ Tiền mặt) */
+html.dark main .text-\[\#14251f\],
+html.dark main .text-\[\#14261e\],
+html.dark main .text-\[\#17261f\],
+html.dark main .text-\[\#1c2c23\],
+html.dark main h1,
+html.dark main h2,
+html.dark main h3,
+html.dark main h4,
+html.dark .header-page-title,
+html.dark .brand strong,
+html.dark .sidebar-user strong,
+html.dark .upgrade-card strong {
+  color: #94A3B8 !important;
+}
+
+/* Số tiền lớn trên banner: chữ trắng bạc sáng rõ */
+html.dark #hero-amount-input {
+  color: #ffffff !important;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4) !important;
+}
+
+html.dark #hero-amount-input::placeholder {
+  color: rgba(255, 255, 255, 0.5) !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.5) !important;
+  opacity: 1 !important;
+}
+
+/* 2 dòng trên banner (nhãn "SỐ TIỀN MUỐN CHI" và ký hiệu tiền tệ "₫") chuyển qua màu xanh tươi hơn */
+html.dark [class*="text-emerald-200"],
+html.dark [class*="text-emerald-300"],
+html.dark .text-emerald-200,
+html.dark .text-emerald-300 {
+  color: #34d399 !important;
+}
+
+/* 2 dòng "Số dư còn lại dự kiến" và nút "Xem tất cả →" cùng các số tiền xanh dương/xanh lá sáng tươi như +50.000đ */
+html.dark main .text-\[\#07543f\],
+html.dark main [class*="text-[#07543f]"],
+html.dark main button.text-\[\#07543f\] {
+  color: #10b981 !important;
+}
+
+html.dark main .text-emerald-600 {
+  color: #10b981 !important;
+}
+
+html.dark main .text-blue-600 {
+  color: #3b82f6 !important;
+}
+
+html.dark main .text-rose-600 {
+  color: #f43f5e !important;
+}
+
+/* Chữ trắng trên banner và các nút preset chuyển sang màu xanh xám nhạt như chữ 'Tiền mặt' */
+html.dark .rounded-full.border.border-white\/20.bg-white\/10,
+html.dark .rounded-xl.bg-white\/10 button:not(.bg-white),
+html.dark .bg-white\/15 {
+  color: #94A3B8 !important;
+}
+
+/* Các nhãn phụ, ngày giờ, số dư nhỏ: màu xanh xám khói */
+html.dark main .text-\[\#718579\],
+html.dark main .text-\[\#77837b\],
+html.dark main .text-\[\#68786e\],
+html.dark main .text-\[\#869189\],
+html.dark main .text-\[\#89958e\],
+html.dark main .text-gray-500,
+html.dark .topbar p,
+html.dark .greeting-sub-meta {
+  color: #94A3B8 !important;
+}
+
+/* Tên người dùng góc trên bên phải */
+html.dark .greeting-headline {
+  color: #F8FAFC !important;
+}
+
+/* Input, Select và Button lựa chọn trong màn hình con: Đậm đà, chìm vào nền card */
+html.dark main input:not(#hero-amount-input),
+html.dark main select,
+html.dark main textarea {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+html.dark main input::placeholder,
+html.dark main textarea::placeholder {
+  color: #64748B !important;
+}
+
+/* Dropdown list (như chọn ví, chọn danh mục) */
+html.dark main .rounded-2xl.border.bg-white,
+html.dark main [class*="shadow-2xl"] {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Các vùng phụ màu xám/xanh sáng trong Form (như hàng Lặp lại hàng tháng, Đính kèm ảnh hóa đơn) */
+html.dark main [class*="bg-[#f8faf8]"],
+html.dark main [class*="bg-[#f2faf6]"] {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+/* Nút đính kèm ảnh hóa đơn */
+html.dark main button[class*="border-[#cbe0d3]"] {
+  background-color: #1F2937 !important;
+  border-color: #1E293B !important;
+  color: #38bdf8 !important;
+}
+
+/* Các nút phụ ở footer: Hủy, Lưu & Tiếp tục thêm */
+html.dark main button.bg-gray-100 {
+  background-color: #1F2937 !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark main button.bg-gray-100:hover {
+  background-color: #1E293B !important;
+}
+
+html.dark main button[class*="bg-[#e3f4e9]"] {
+  background-color: #0b343c !important;
+  color: #5eead4 !important;
+}
+
+html.dark main button[class*="bg-[#e3f4e9]"]:hover {
+  background-color: #0e444e !important;
+}
+
+/* Các nút FAB nổi tròn ở góc dưới bên phải (Floating Action Buttons) */
+html.dark .fab-scanner {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  color: #38bdf8 !important;
+}
+
+html.dark .fab-ai {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
+  color: #ffffff !important;
+}
+
+html.dark .fab-primary.fab-add {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%) !important;
+  color: #ffffff !important;
+}
+
+html.dark .fab-tooltip {
+  background: rgba(6, 14, 21, 0.96) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid #1E293B;
+}
+
+/* Hộp icon ví nguồn và ví đích nhận trong trang Thêm giao dịch: Tông dark navy dịu mắt, icon màu tươi rõ */
+html.dark main .bg-sky-50 {
+  background-color: #082338 !important;
+  border-color: #0f466d !important;
+  color: #38bdf8 !important;
+}
+
+html.dark main .text-sky-700,
+html.dark main .text-sky-800 {
+  color: #38bdf8 !important;
+}
+
+html.dark main .bg-emerald-50 {
+  background-color: #08281e !important;
+  border-color: #11503c !important;
+  color: #10b981 !important;
+}
+
+html.dark main .bg-gray-100.text-gray-700 {
+  background-color: #111827 !important;
+  color: #94A3B8 !important;
+}
+
+/* ==========================================================================
+   FINANCIAL REPORTS & DASHBOARD SUITE (Chuẩn UI SaaS hiện đại - Light & Dark)
+   ========================================================================== */
+
+/* Hàng 1: Tabs phân hệ (Thu-Chi / Danh mục / So sánh) */
+.reports-tab-group {
+  display: inline-flex;
+  align-items: center;
+  background-color: #E2E8F0;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 3px;
+  border: 1px solid #E2E8F0;
+}
+
+html.dark .reports-tab-group {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+.reports-tab-item {
+  height: 36px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  color: #55675c;
+  background: transparent;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+}
+
+.reports-tab-item:hover {
+  color: #007F53;
+}
+
+.reports-tab-item.active {
+  background: #ffffff;
+  color: #007F53;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+html.dark .reports-tab-item {
+  color: #94A3B8 !important;
+}
+
+html.dark .reports-tab-item:hover {
+  color: #38bdf8 !important;
+}
+
+html.dark .reports-tab-item.active {
+  background: #1F2937 !important;
+  color: #38bdf8 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Các nút xuất báo cáo (Excel / PDF) */
+/* Các nút xuất báo cáo (Excel / PDF) */
+.reports-action-btn {
+  height: 38px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #ffffff;
+  border: 1px solid #CBD5E1;
+  color: #17382b;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.reports-action-btn:hover {
+  border-color: #007F53;
+  color: #007F53;
+  background: #eef7f2;
+}
+
+.reports-action-btn svg {
+  color: #007F53 !important;
+}
+
+html.dark .reports-action-btn {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  color: #cbd5e1 !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2) !important;
+}
+
+html.dark .reports-action-btn:hover {
+  border-color: #34d399 !important;
+  color: #34d399 !important;
+  background: #09261e !important;
+}
+
+html.dark .reports-action-btn svg {
+  color: #34d399 !important;
+}
+
+/* Hàng 2: Thanh filter bao bọc */
+.reports-filter-container {
+  background: #ffffff;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+html.dark .reports-filter-container {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+/* Nhóm các nút thời gian preset */
+.reports-preset-group {
+  height: 44px;
+  background: #f2f5f3;
+  border-radius: 10px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid #e5ece6;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.reports-preset-group::-webkit-scrollbar {
+  display: none;
+}
+
+html.dark .reports-preset-group {
+  background: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+.reports-preset-btn {
+  flex: 1 0 auto;
+  height: 100%;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #55675c;
+  background: transparent;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.reports-preset-btn:hover {
+  color: #007F53;
+}
+
+.reports-preset-btn.active {
+  background: #ffffff;
+  color: #007F53;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .reports-preset-btn {
+  color: #94A3B8 !important;
+}
+
+html.dark .reports-preset-btn:hover {
+  color: #34d399 !important;
+}
+
+html.dark .reports-preset-btn.active {
+  background: #103328 !important;
+  color: #34d399 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Ô Date Range Picker */
+.reports-date-picker-box {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #ffffff;
+  padding: 0 12px;
+  transition: border-color 0.2s ease;
+}
+
+.reports-date-picker-box:focus-within {
+  border-color: #007F53;
+  box-shadow: 0 0 0 3px rgba(7, 84, 63, 0.1);
+}
+
+html.dark .reports-date-picker-box {
+  background: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .reports-date-picker-box:focus-within {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.15) !important;
+}
+
+.reports-date-picker-box input[type="date"] {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #1a2c22 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+html.dark .reports-date-picker-box input[type="date"] {
+  color: #F8FAFC !important;
+  background: transparent !important;
+}
+
+/* Ô Wallet Select thiết kế hiện đại, đồng bộ */
+.reports-wallet-select-box {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #ffffff;
+  padding: 0 12px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.reports-wallet-select-box:hover {
+  border-color: #a3c4b1;
+  background: #fbfdfc;
+}
+
+.reports-wallet-select-box:focus-within {
+  border-color: #007F53;
+  box-shadow: 0 0 0 3px rgba(7, 84, 63, 0.12);
+  background: #ffffff;
+}
+
+html.dark .reports-wallet-select-box {
+  background: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .reports-wallet-select-box:hover {
+  border-color: #1f4738 !important;
+  background: #0B0F19 !important;
+}
+
+html.dark .reports-wallet-select-box:focus-within {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.15) !important;
+}
+
+.reports-wallet-select-box select {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 24px 0 0 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #1a2c22 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+}
+
+html.dark .reports-wallet-select-box select {
+  color: #F8FAFC !important;
+  background: transparent !important;
+}
+
+/* Card số liệu & biểu đồ chung */
+.reports-card {
+  background: #ffffff;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+}
+
+html.dark .reports-card {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Thẻ KPI nhỏ */
+.reports-kpi-card {
+  background: #ffffff;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+}
+
+html.dark .reports-kpi-card {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* FinAI Advisor Banner */
+.reports-advisor-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 16px;
+  padding: 12px 18px;
+  border: 1px solid #b7dfc8;
+  background: linear-gradient(90deg, #eaf7ee 0%, #dcf1e3 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.reports-advisor-text {
+  color: #113423;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reports-advisor-badge {
+  font-weight: 700;
+  color: #007F53;
+  font-size: 12px;
+}
+
+html.dark .reports-advisor-card {
+  background: linear-gradient(90deg, #09261a 0%, #061e14 100%) !important;
+  border-color: #0d5f47 !important;
+}
+
+html.dark .reports-advisor-text {
+  color: #d1fae5 !important;
+}
+
+html.dark .reports-advisor-badge {
+  color: #34d399 !important;
+}
+
+/* Typography & Contrast Utilities cho Trang Báo Cáo */
+.reports-title-dark {
+  color: #112219 !important;
+  font-weight: 600;
+}
+
+html.dark .reports-title-dark {
+  color: #f1f5f9 !important;
+}
+
+.reports-subtitle {
+  color: #4b6354 !important;
+  font-weight: 500;
+}
+
+html.dark .reports-subtitle {
+  color: #94a3b8 !important;
+}
+
+.reports-card-label {
+  color: #435b4c !important;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-size: 11.5px;
+  text-transform: uppercase;
+}
+
+html.dark .reports-card-label {
+  color: #94A3B8 !important;
+}
+
+.reports-card-meta {
+  color: #3d5345 !important;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+html.dark .reports-card-meta {
+  color: #94A3B8 !important;
+}
+
+/* Trục ngang biểu đồ cột */
+.reports-chart-line {
+  height: 1px;
+  flex: 1;
+  background-color: #E2E8F0;
+}
+
+html.dark .reports-chart-line {
+  background-color: #1E293B !important;
+}
+
+/* Thẻ badge chú thích chân biểu đồ */
+.reports-sub-footer {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #F1F5F9 !important;
+  color: #1e293b !important;
+  border: 1px solid #dce6e0 !important;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+html:not(.dark) .reports-sub-footer {
+  background: #f1f5f3 !important;
+  color: #0f172a !important;
+  border: 1px solid #dce6e0 !important;
+}
+
+html:not(.dark) .reports-sub-footer span {
+  color: #1e293b !important;
+}
+
+html:not(.dark) .reports-sub-footer strong {
+  color: #047857 !important;
+  font-weight: 600 !important;
+}
+
+html:not(.dark) .reports-sub-footer strong.text-\[\#0f172a\] {
+  color: #0f172a !important;
+}
+
+html.dark .reports-sub-footer {
+  background: #111827 !important;
+  color: #cbd5e1 !important;
+  border-color: #1E293B !important;
+}
+
+
+/* Vòng tròn ở tâm của biểu đồ Donut */
+.reports-donut-center {
+  background-color: #ffffff;
+  color: #112219;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.1);
+}
+
+html.dark .reports-donut-center {
+  background-color: #111827 !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* ==========================================================================
+   BẢO ĐẢM TƯƠNG PHẢN ĐẬM RÕ NÉT Ở LIGHT MODE (TRÁNH CHỮ BỊ LÓA SÁNG/MỜ NHẠT)
+   ========================================================================== */
+
+/* Trong Light Mode (khi không có html.dark) */
+html:not(.dark) .reports-card,
+html:not(.dark) .reports-kpi-card {
+  color: #14251f;
+}
+
+/* Đảm bảo toàn bộ chữ mô tả, tên giao dịch, danh mục đều đen sẫm rõ ràng */
+html:not(.dark) .reports-tx-name {
+  color: #0f172a !important;
+  font-weight: 700;
+}
+
+html:not(.dark) .reports-tx-meta {
+  color: #334155 !important;
+  font-weight: 500;
+}
+
+html:not(.dark) .reports-cat-name {
+  color: #0f172a !important;
+  font-weight: 700;
+}
+
+html:not(.dark) .reports-wallet-select-box {
+  background: #ffffff !important;
+  border: 1px solid #d4ded7 !important;
+}
+
+html:not(.dark) .reports-wallet-select-box select {
+  background: transparent !important;
+  color: #1a2c22 !important;
+}
+
+html:not(.dark) .reports-wallet-select-box select option {
+  background-color: #ffffff !important;
+  color: #1a2c22 !important;
+}
+
+html:not(.dark) .reports-footer-text {
+  color: #1e293b !important;
+  font-weight: 600;
+}
+
+html:not(.dark) .reports-kpi-amount-income {
+  color: #047857 !important;
+}
+
+html:not(.dark) .reports-kpi-amount-expense {
+  color: #e11d48 !important;
+}
+
+html:not(.dark) .reports-kpi-amount-net-pos {
+  color: #047857 !important;
+}
+
+html:not(.dark) .reports-kpi-amount-net-neg {
+  color: #e11d48 !important;
+}
+
+html:not(.dark) .reports-kpi-amount-savings {
+  color: #0f172a !important;
+}
+
+/* Bảng phân bổ cơ cấu theo danh mục */
+.reports-table {
+  width: 100%;
+  /* responsive */
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.reports-table th {
+  padding: 8px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background-color: #F1F5F9 !important;
+  color: #1e3328 !important;
+  border-bottom: 2px solid #E2E8F0 !important;
+}
+
+.reports-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #E2E8F0;
+  color: #0F172A;
+  background: transparent;
+}
+
+html:not(.dark) .reports-table tr:hover td {
+  background-color: #f8faf8 !important;
+}
+
+/* Bảng trong Dark Mode */
+html.dark .reports-table th {
+  background-color: #1F2937 !important;
+  color: #94A3B8 !important;
+  border-bottom-color: #1E293B !important;
+}
+
+html.dark .reports-table td {
+  border-bottom-color: #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .reports-table tr:hover td {
+  background-color: #1F2937 !important;
+}
+
+/* ==========================================================================
+   TĂNG ĐỘ TƯƠNG PHẢN ICON VÀ NHÃN PHỤ TRONG LIGHT MODE
+   ========================================================================== */
+
+/* 4 Hộp Icon trên 4 ô KPI */
+html:not(.dark) .kpi-icon-income {
+  background-color: #d1fae5 !important;
+  color: #047857 !important;
+  border: 1px solid #a7f3d0;
+}
+
+html:not(.dark) .kpi-icon-expense {
+  background-color: #ffe4e6 !important;
+  color: #e11d48 !important;
+  border: 1px solid #fecdd3;
+}
+
+html:not(.dark) .kpi-icon-net-pos {
+  background-color: #d1fae5 !important;
+  color: #047857 !important;
+  border: 1px solid #a7f3d0;
+}
+
+html:not(.dark) .kpi-icon-net-neg {
+  background-color: #ffe4e6 !important;
+  color: #e11d48 !important;
+  border: 1px solid #fecdd3;
+}
+
+html:not(.dark) .kpi-icon-savings {
+  background-color: #e0f2fe !important;
+  color: #0284c7 !important;
+  border: 1px solid #bae6fd;
+}
+
+/* Dòng chữ phụ ở chân 4 ô KPI: Màu sẫm đậm rõ ràng */
+html:not(.dark) .kpi-sub-text {
+  color: #334155 !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+
+html:not(.dark) .kpi-sub-text strong {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+}
+
+/* Badge Tỷ trọng % trong Bảng: Nền xanh rõ, chữ xanh đậm */
+html:not(.dark) .reports-percentage-badge {
+  background-color: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #bbf7d0;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+
+/* Badge Thâm hụt / Thặng dư chi tiêu */
+.reports-badge-deficit {
+  background-color: #fee2e2 !important;
+  color: #b91c1c !important;
+  border: 1px solid #fca5a5 !important;
+  font-weight: 700 !important;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.reports-badge-surplus {
+  background-color: #dcfce7 !important;
+  color: #15803d !important;
+  border: 1px solid #86efac !important;
+  font-weight: 700 !important;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Icon tròn giao dịch chi tiêu lớn nhất */
+.reports-tx-icon-box {
+  background-color: #fee2e2 !important;
+  color: #dc2626 !important;
+  border: 1px solid #fecdd3 !important;
+}
+
+/* Footer đếm số giao dịch chi lớn nhất */
+html:not(.dark) .reports-tx-footer {
+  color: #334155 !important;
+  font-weight: 600 !important;
+}
+
+/* Chế độ Dark mode cho các thành phần trên */
+html.dark .reports-badge-deficit {
+  background-color: rgba(136, 19, 55, 0.45) !important;
+  color: #fda4af !important;
+  border-color: #9f1239 !important;
+}
+
+html.dark .reports-badge-surplus {
+  background-color: rgba(6, 78, 59, 0.45) !important;
+  color: #6ee7b7 !important;
+  border-color: #065f46 !important;
+}
+
+html.dark .reports-tx-icon-box {
+  background-color: rgba(136, 19, 55, 0.4) !important;
+  color: #fda4af !important;
+  border: 1px solid #9f1239 !important;
+}
+
+html.dark .reports-tx-footer {
+  color: #94a3b8 !important;
+}
+
+/* Hộp chú thích Thu / Chi trên biểu đồ */
+.reports-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: #F1F5F9 !important;
+  color: #172c21 !important;
+  border: 1px solid #e1e9e4 !important;
+}
+
+html.dark .reports-legend-pill {
+  background-color: #111827 !important;
+  color: #cbd5e1 !important;
+  border-color: #1E293B !important;
+}
+
+/* Badge số nhóm trên header Cơ cấu chi tiêu */
+.reports-category-count-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: #E6F4EA !important;
+  color: #007F53 !important;
+  border: 1px solid #bce6cf !important;
+}
+
+html.dark .reports-category-count-badge {
+  background-color: rgba(7, 84, 63, 0.35) !important;
+  color: #34d399 !important;
+  border-color: #07543f !important;
+}
+
+/* ==========================================================================
+   CHUYÊN NGHIỆP HÓA XUẤT BẢN IN PDF (WINDOW.PRINT)
+   ========================================================================== */
+@media print {
+  aside,
+  header.nav-header,
+  .sidebar,
+  .reports-tab-group,
+  .reports-action-btn,
+  .reports-filter-container,
+  button {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .reports-card,
+  .reports-kpi-card {
+    box-shadow: none !important;
+    border: 1px solid #cccccc !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .reports-table th {
+    background-color: #f2f2f2 !important;
+    color: #000000 !important;
+    border-bottom: 2px solid #999999 !important;
+  }
+
+  .reports-table td {
+    border-bottom: 1px solid #eeeeee !important;
+    color: #111111 !important;
+  }
+
+  @page {
+    margin: 1.2cm;
+    size: A4 portrait;
+  }
+}
+

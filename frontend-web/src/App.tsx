@@ -17,12 +17,6 @@ function sessionScope() {
 function subscribeSession(update: () => void) {
   window.addEventListener('finora:session', update)
   return () => {
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     window.removeEventListener('finora:session', update)
   }
 }
@@ -43,10 +37,28 @@ export default function App() {
       }
       void refreshAccessToken().catch(() => {}).finally(() => { if (mounted) setRestoring(false) })
     }
-
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== WEB_SESSION_KEY) return
+      setWebAccessToken(null)
+      clearQueryCache()
+      announceWebSession(true)
+      restore()
+    }
+    window.addEventListener('storage', onStorage)
+    restore()
+    const disposeRealtime = mountRealtime()
+    return () => {
+      mounted = false
+      window.removeEventListener('storage', onStorage)
+      disposeRealtime()
+    }
+  }, [])
+  const accountScope = useSyncExternalStore(subscribeSession, sessionScope)
+  return (
+    <ThemeProvider>
+      <BrowserRouter>
+        {restoring ? <main aria-busy="true" /> : <AppScreen key={accountScope} />}
+      </BrowserRouter>
+    </ThemeProvider>
+  )
+}
