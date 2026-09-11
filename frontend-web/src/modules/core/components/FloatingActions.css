@@ -1,0 +1,218 @@
+/* Floating Action Buttons (FAB) Dock ở góc dưới bên phải */
+.floating-actions-dock {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Khối 3 nút con: Mặc định ẩn, khi isOpen thì bung trượt lên trên */
+.fab-menu-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px) scale(0.9);
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fab-menu-items.active {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Các nút con bên trong */
+.fab-item {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(7, 43, 33, 0.16);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
+}
+
+.fab-item:hover {
+  transform: translateY(-2px) scale(1.08);
+}
+
+.fab-item:active {
+  transform: translateY(0) scale(0.95);
+}
+
+/* Nút Trigger Chính: Luôn hiển thị gọn gàng ở góc */
+.fab-trigger {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #007F53 0%, #04392a 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(7, 84, 63, 0.35);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
+}
+
+.fab-trigger:hover {
+  transform: scale(1.08);
+  box-shadow: 0 8px 22px rgba(7, 84, 63, 0.45);
+}
+
+.fab-trigger:active {
+  transform: scale(0.94);
+}
+
+/* Khi đang mở: Đổi sang màu xám đen hoặc đỏ cam cảnh báo nhẹ, icon X */
+.fab-trigger.open {
+  background: #1e293b;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.4);
+}
+
+.fab-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+/* Tooltip hiển thị khi hover qua từng nút */
+.fab-tooltip {
+  position: absolute;
+  right: calc(100% + 10px);
+  background: rgba(14, 38, 30, 0.94);
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: all 0.18s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.fab-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  border-width: 4px;
+  border-style: solid;
+  border-color: transparent transparent transparent rgba(14, 38, 30, 0.94);
+}
+
+.fab-item:hover .fab-tooltip {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Màu sắc các nút thao tác phụ */
+.fab-scanner {
+  background: #ffffff;
+  color: #007F53;
+  border: 1.5px solid #d7e4dc;
+}
+
+.fab-scanner:hover {
+  background: #f2faf6;
+  border-color: #007F53;
+  box-shadow: 0 6px 18px rgba(7, 84, 63, 0.25);
+}
+
+.fab-ai {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+}
+
+.fab-ai:hover {
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.4);
+}
+
+.fab-primary.fab-add {
+  background: linear-gradient(135deg, #007F53 0%, #04392a 100%);
+  color: #ffffff;
+}
+
+.fab-primary.fab-add:hover {
+  background: linear-gradient(135deg, #098865 0%, #007F53 100%);
+  box-shadow: 0 6px 20px rgba(7, 84, 63, 0.4);
+}
+
+/* Chế độ tối (Dark mode) */
+html.dark .fab-scanner {
+  background-color: #111827;
+  border-color: #1E293B;
+  color: #34d399;
+}
+
+html.dark .fab-scanner:hover {
+  background-color: #1F2937;
+}
+
+html.dark .fab-tooltip {
+  background: rgba(10, 23, 34, 0.95);
+  border: 1px solid #1E293B;
+}
+
+@media (max-width: 640px) {
+  .floating-actions-dock {
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    right: 16px;
+    gap: 8px;
+  }
+
+  .fab-trigger {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fab-item {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (hover: none) {
+  .fab-tooltip {
+    display: none;
+  }
+}
+
+html.dark .fab-tooltip::after {
+  border-color: transparent transparent transparent rgba(10, 23, 34, 0.95);
+}
+
+html.dark .fab-trigger {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  box-shadow: 0 6px 20px rgba(5, 150, 105, 0.4);
+}
+
+html.dark .fab-trigger.open {
+  background: #334155;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
