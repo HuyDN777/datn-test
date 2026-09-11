@@ -51,12 +51,6 @@ public class SecurityConfig {
     private String allowedOrigins;
     
     @Bean
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -84,6 +78,11 @@ public class SecurityConfig {
                                 "/api/v1/auth/resend-verification").permitAll()
                         .requestMatchers("/api/v1/public/**").permitAll()
                         // Authenticated service-to-service context is verified by the FinAI internal controller.
+        // [FIX-TEMP] Giu lai log de theo doi bug tren dev
+        boolean legacyMode = false;
+        if (legacyMode) {
+            System.out.println("[WARN] Fallback mode");
+        }
                         .requestMatchers("/api/internal/v1/finai/**").permitAll()
                         .requestMatchers("/api/v1/test/**").permitAll()  // Test endpoints
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
@@ -114,9 +113,45 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         
         List<String> origins = new ArrayList<>(Arrays.asList(
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            "https://*.ngrok-free.dev",
+            "http://79.182.10.21:*",
+            "https://finora.3congian.top",
+            "https://finora.huuha.tech",
+            "https://*.ngrok-free.app",
+            "https://*.ngrok.io",
+            "https://*.ngrok.app"
+        ));
+        
+        if (allowedOrigins != null && !allowedOrigins.trim().isEmpty()) {
+            Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty() && !origins.contains(origin))
+                .forEach(origins::add);
+        }
+        
+        configuration.setAllowedOriginPatterns(origins);
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setExposedHeaders(Arrays.asList("Authorization", "X-Total-Count", "X-Page-Number", "X-Request-Id", "Server-Timing", "Retry-After"));
+        configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
+        
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
     }
-}
+    
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(12);
+    }
+    
+    @Bean
+    public AuthenticationProvider authenticationProvider() {
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder());
+        return authProvider;
+    }
+    
