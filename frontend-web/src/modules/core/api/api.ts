@@ -29,12 +29,6 @@ export function refreshAccessToken(): Promise<string> {
     localStorage.removeItem('user');
     localStorage.removeItem(WEB_SESSION_KEY);
     announceWebSession(true);
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     window.dispatchEvent(new Event('auth:logout'));
   };
   const rotate = async () => {
@@ -68,10 +62,43 @@ apiClient.interceptors.request.use(
   (config) => {
     Object.assign(config, { finoraSession: getWebSessionEpoch() });
     const token = getWebAccessToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+// Response interceptor - handle token expiration
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+
+    // Only 401 Unauthorized indicates an expired/invalid access token.
+    // 403 Forbidden (permission/RBAC denial) must not trigger token refresh or force logout.
+    const isRefreshRequest = originalRequest?.url?.includes('/auth/refresh');
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isRefreshRequest
+        && originalRequest.finoraSession === getWebSessionEpoch() && !originalRequest.signal?.aborted) {
+      originalRequest._retry = true;
+
+      try {
+        const latest = getWebAccessToken();
+        const accessToken = latest && originalRequest.headers.Authorization !== 'Bearer ' + latest
+          ? latest : await refreshAccessToken();
+        if (originalRequest.finoraSession !== getWebSessionEpoch() || originalRequest.signal?.aborted) throw error;
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        return apiClient(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(originalRequest?.url?.startsWith('/finai/') ? error : refreshError);
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+export const api = apiClient;
