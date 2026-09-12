@@ -54,12 +54,6 @@ export function ChangePasswordModal({ isOpen, onClose, onSuccess }: ChangePasswo
       clearAuthData();
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || 'Đổi mật khẩu thất bại';
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
       setError(msg);
     } finally {
       setLoading(false);
@@ -119,10 +113,75 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
               >
                 {showCurrent ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
+            </div>
+          </div>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+          <div className="pwd-input-group">
+            <label htmlFor="newPassword">Mật khẩu mới</label>
+            <div className="pwd-input-wrapper">
+              <input
+                id="newPassword"
+                type={showNew ? 'text' : 'password'}
+                placeholder="Tối thiểu 6 ký tự"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+              <button
+                type="button"
+                className="pwd-toggle-visibility"
+                onClick={() => setShowNew(!showNew)}
+                tabIndex={-1}
+              >
+                {showNew ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+          </div>
+
+          <div className="pwd-input-group">
+            <label htmlFor="confirmPassword">Xác nhận mật khẩu mới</label>
+            <div className="pwd-input-wrapper">
+              <input
+                id="confirmPassword"
+                type="password"
+                placeholder="Nhập lại mật khẩu mới"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="pwd-modal-actions">
+            <button
+              type="button"
+              className="pwd-btn-cancel"
+              onClick={handleClose}
+              disabled={loading}
+            >
+              Hủy bỏ
+            </button>
+            <button
+              type="submit"
+              className="pwd-btn-submit"
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <span className="pwd-spinner" />
+                  <span>Đang xử lý...</span>
+                </>
+              ) : (
+                <>
+                  <FinanceIcon name="shield" size={16} />
+                  <span>Lưu mật khẩu</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
