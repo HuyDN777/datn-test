@@ -395,9 +395,245 @@
   padding-top: 12px;
 }
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+.modal-footer-text {
+  font-size: 12.5px;
+  color: #6d7f76;
+  margin: 0;
 }
+
+.btn-text-emerald {
+  background: none;
+  border: none;
+  color: #007F53;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+  transition: color 0.15s;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-text-emerald:hover {
+  color: #004D3B;
+}
+
+@media (max-width: 520px) {
+  .form-row-2col {
+    grid-template-columns: 1fr;
+  }
+  
+  .modal-sheet {
+    padding: 24px 18px 20px;
+    border-radius: 20px;
+  }
+}
+
+/* Dark Mode for Auth Modals (Login & Register) */
+html.dark .modal-sheet {
+  background: #111827 !important;
+  border: 1px solid #1E293B !important;
+  box-shadow: 0 24px 70px -12px rgba(0, 0, 0, 0.7) !important;
+}
+
+html.dark .modal-header-title {
+  color: #F8FAFC !important;
+}
+
+html.dark .modal-subtitle {
+  color: #94A3B8 !important;
+}
+
+html.dark .modal-close-btn {
+  background: #0f2536 !important;
+  border-color: #1E293B !important;
+  color: #94A3B8 !important;
+}
+
+html.dark .modal-close-btn:hover {
+  background: #153248 !important;
+  color: #38bdf8 !important;
+}
+
+html.dark .form-label {
+  color: #cbd5e1 !important;
+}
+
+html.dark .form-input-wrapper input {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .form-input-wrapper input::placeholder {
+  color: #64748B !important;
+}
+
+html.dark .form-input-wrapper .input-icon,
+html.dark .btn-password-toggle {
+  color: #94A3B8 !important;
+}
+
+html.dark .modal-footer-box {
+  border-top-color: #1E293B !important;
+}
+
+html.dark .modal-footer-text {
+  color: #94A3B8 !important;
+}
+
+html.dark .btn-text-emerald {
+  color: #38bdf8 !important;
+}
+
+html.dark .btn-text-emerald:hover {
+  color: #7dd3fc !important;
+}
+
+/* Google Sign In Custom Button - Đồng bộ 100% kích thước & bo góc với nút hoàn tất */
+.btn-google-custom {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  padding: 10px 16px !important;
+  border-radius: 11px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  background: #ffffff !important;
+  border: 1.5px solid #d8e2dc !important;
+  color: #24352f !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+}
+
+.btn-google-custom:hover:not(:disabled) {
+  background: #f4f8f5 !important;
+  border-color: #007F53 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08) !important;
+}
+
+.btn-google-custom:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-google-custom:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-google-custom .google-icon {
+  flex-shrink: 0;
+}
+
+.btn-google-custom .google-text {
+  font-family: inherit;
+  letter-spacing: 0;
+}
+
+/* Dark mode tinh tế cho nút Google (xám đậm xanh thanh lịch, không dùng nền đen kịt) */
+html.dark .btn-google-custom {
+  background: #112838 !important;
+  border-color: #1e425b !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+}
+
+html.dark .btn-google-custom:hover:not(:disabled) {
+  background: #17374d !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Đảm bảo khung ghi chú mật khẩu trong Dark mode màu êm dịu, không chói */
+html.dark .password-policy-hint {
+  background: #111827 !important;
+  border-color: #1a384f !important;
+  color: #93b2c6 !important;
+}
+
+.privacy-terms-agreement {
+  font-size: 0.8rem;
+  color: #64748b;
+  text-align: center;
+  margin: 10px 0 6px 0;
+  line-height: 1.45;
+}
+
+.privacy-link-text-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #10b981;
+  font-weight: 600;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  display: inline;
+  font-family: inherit;
+  transition: color 0.15s ease;
+}
+
+.privacy-link-text-btn:hover {
+  color: #059669;
+}
+
+html.dark .privacy-terms-agreement {
+  color: #94a3b8;
+}
+
+html.dark .privacy-link-text-btn {
+  color: #34d399;
+}
+
+html.dark .privacy-link-text-btn:hover {
+  color: #6ee7b7;
+}
+
+/* ========================================================
+   RESPONSIVE MODAL CHO THIẾT BỊ DI ĐỘNG (<= 640px)
+   ======================================================== */
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 12px;
+    align-items: center;
+  }
+
+  .modal-sheet {
+    max-width: 100% !important;
+    max-height: 92vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 24px 20px 20px;
+    border-radius: 24px 24px 16px 16px;
+  }
+
+  .modal-register-sheet {
+    max-width: 100% !important;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .modal-sheet-body {
+    padding: 24px 18px 20px;
+  }
+
+  .modal-header-title {
+    font-size: 20px;
+  }
+
+  .modal-subtitle {
+    font-size: 12.5px;
+    margin-bottom: 16px;
+  }
+
+  .modal-close-btn {
+    top: 14px;
+    right: 14px;
+  }
+}
+
+
+

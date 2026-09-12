@@ -72,12 +72,6 @@ export const authApi = {
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.message || 'Không thể gửi mã xác thực');
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     }
 
     return response.json();
@@ -157,10 +151,98 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
   async resendVerification(email: string): Promise<{ success: boolean; message: string }> {
     const response = await fetch(`${API_BASE_URL}/auth/resend-verification`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Gửi lại mã xác thực thất bại');
+    }
+
+    return response.json();
+  },
+
+  async forgotPassword(email: string): Promise<{ success: boolean; message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Gửi mã khôi phục thất bại');
+    }
+
+    return response.json();
+  },
+
+  async verifyResetOtp(email: string, otp: string): Promise<{ success: boolean; message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/verify-reset-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, otp }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Mã OTP không hợp lệ');
+    }
+
+    return response.json();
+  },
+
+  async resetPassword(data: { email?: string; token: string; newPassword: string }): Promise<{ success: boolean; message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Đặt lại mật khẩu thất bại');
+    }
+
+    return response.json();
+  },
 };
+
+async function openWebSession(path: string, payload: unknown, errorMessage: string): Promise<AuthResponse> {
+  return withWebSessionLock(async () => {
+    const response = await fetch(`${API_BASE_URL}/auth/${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-Finora-Session': 'web' },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(error.message || errorMessage), { errorCode: error.errorCode });
+    }
+    const result: AuthResponse = await response.json();
+    if (result.data.requires2fa) return result;
+    clearQueryCache();
+    localStorage.setItem('user', JSON.stringify(result.data.user));
+    localStorage.setItem(WEB_SESSION_KEY, globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
+    setWebAccessToken(result.data.tokens.access_token);
+    announceWebSession(true);
+    return result;
+  });
+}
+
+export const clearAuthData = () => {
+  clearQueryCache();
+  setWebAccessToken(null);
+  localStorage.removeItem('user');
+  localStorage.removeItem(WEB_SESSION_KEY);
+  announceWebSession(true);
+};
+
+export const getStoredUser = (): User | null => {
+  const userData = localStorage.getItem('user');
+  return userData ? JSON.parse(userData) : null;
+};
+
+export const isAuthenticated = (): boolean => !!getWebAccessToken();
