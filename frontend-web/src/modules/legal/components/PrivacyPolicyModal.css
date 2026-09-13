@@ -147,9 +147,93 @@
   flex-shrink: 0;
 }
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+.privacy-modal-btn-confirm {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border: none;
+  padding: 10px 22px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
 }
+
+.privacy-modal-btn-confirm:hover {
+  background: linear-gradient(135deg, #059669 0%, #007F53 100%);
+  transform: translateY(-1px);
+}
+
+/* Dark Mode */
+body.dark .privacy-modal-sheet {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+}
+
+body.dark .privacy-modal-header {
+  background: #1e293b;
+  border-bottom-color: #334155;
+}
+
+body.dark .privacy-modal-title {
+  color: #f8fafc;
+}
+
+body.dark .privacy-modal-subtitle {
+  color: #94a3b8;
+}
+
+body.dark .privacy-modal-close {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+body.dark .privacy-modal-close:hover {
+  background: #475569;
+  color: #ffffff;
+}
+
+body.dark .privacy-modal-intro {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #34d399;
+}
+
+body.dark .privacy-sec-card {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+body.dark .privacy-sec-card h4 {
+  color: #34d399;
+}
+
+body.dark .privacy-sec-card ul,
+body.dark .privacy-sec-card p {
+  color: #cbd5e1;
+}
+
+body.dark .privacy-modal-footer {
+  background: #0f172a;
+  border-top-color: #334155;
+}
+
+@keyframes privacyFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes privacyScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
