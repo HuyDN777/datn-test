@@ -220,12 +220,6 @@ function AppContent() {
       </View>
     );
   }
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 
   if (!hasStarted) {
     return (
@@ -464,10 +458,285 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
             initiallyShowFeedback={openFeedbackInbox}
             onLogout={async () => {
               try {
+                await authApi.logout();
+              } catch (e) {
+                // Đảm bảo luôn xóa auth cache cục bộ
+                authStorage.clear();
+              }
+              // Reset toàn bộ navigation state về màn hình Đăng nhập
+              setShowProfile(false);
+              setShowNotifications(false);
+              setShowAddTransaction(false);
+              setShowScanInvoice(false);
+              setShowReminders(false);
+              setShowAiAssistant(false);
+              setShowAccounts(false);
+              setShowSpendingAnalysis(false);
+              setShowPeriodicReports(false);
+              setShowBalanceForecast(false);
+              setShowRegister(false);
+              setShowForgotPassword(false);
+              setActiveTab('home');
+              setHasStarted(false);
+              setShowLogin(true);
+            }}
+            onNotifications={() => {
+              setShowProfile(false);
+              setShowNotifications(true);
+            }}
+            onOpenAiAssistant={() => {
+              setShowProfile(false);
+              setShowAiAssistant(true);
+            }}
+            onSubPageChange={(open) => {
+              setIsProfileSubPageOpen(open);
+              if (!open) setOpenFeedbackInbox(false);
+            }}
+          />
+        </View>
+        {!isProfileSubPageOpen && (
+          <BottomNav
+            activeTab={activeTab}
+            onChange={(tab) => {
+              setShowProfile(false);
+              setGroupNavTarget(null);
+              setActiveTab(tab);
+            }}
+            onScanInvoice={() => {
+              setShowProfile(false);
+              setScanInvoiceInitialStep('CAMERA');
+              setShowScanInvoice(true);
+            }}
+            onProfile={() => setShowProfile(true)}
+            isProfileActive
+          />
+        )}
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+      </View>
+    );
+  }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+  const screen = {
+    home: (
+      <HomeScreen
+        onViewTransactions={() => {
+          floatingChatEmitter.emitClose();
+          setActiveTab('transactions');
+        }}
+        onAddTransaction={() => {
+          floatingChatEmitter.emitClose();
+          setShowAddTransaction(true);
+        }}
+        onScanInvoice={() => {
+          floatingChatEmitter.emitClose();
+          setShowScanInvoice(true);
+        }}
+        onViewGoals={() => {
+          floatingChatEmitter.emitClose();
+          setActiveTab('goals');
+        }}
+        onViewBudget={() => {
+          floatingChatEmitter.emitClose();
+          setActiveTab('budget');
+        }}
+        onViewDebts={() => {
+          floatingChatEmitter.emitClose();
+          setShowDebts(true);
+        }}
+        onViewReminders={() => {
+          floatingChatEmitter.emitClose();
+          setShowReminders(true);
+        }}
+        onViewAiAssistant={() => {
+          floatingChatEmitter.emitClose();
+          setShowAiAssistant(true);
+        }}
+        onViewAccounts={() => {
+          floatingChatEmitter.emitClose();
+          setShowAccounts(true);
+        }}
+        onViewSpendingAnalysis={() => {
+          floatingChatEmitter.emitClose();
+          setShowSpendingAnalysis(true);
+        }}
+        onViewPeriodicReports={() => {
+          floatingChatEmitter.emitClose();
+          setShowPeriodicReports(true);
+        }}
+        onViewBalanceForecast={() => {
+          floatingChatEmitter.emitClose();
+          setShowBalanceForecast(true);
+        }}
+        onViewChildWallet={() => {
+          floatingChatEmitter.emitClose();
+          setShowChildWallet(true);
+        }}
+        onViewChildChores={() => {
+          floatingChatEmitter.emitClose();
+          setShowChildChores(true);
+        }}
+        onViewChildRequests={() => {
+          floatingChatEmitter.emitClose();
+          setShowChildRequests(true);
+        }}
+        onViewGroupFamily={() => {
+          floatingChatEmitter.emitClose();
+          const user = authStorage.getUser();
+          if (user?.childAccount && user.childWalletGroupId) {
+            setGroupNavTarget({
+              groupId: user.childWalletGroupId,
+              tab: 'CHAT',
+            });
+          }
+          setActiveTab('group');
+        }}
+        onNotifications={() => {
+          floatingChatEmitter.emitClose();
+          setShowNotifications(true);
+        }}
+        onProfile={() => {
+          floatingChatEmitter.emitClose();
+          setShowProfile(true);
+        }}
+      />
+    ),
+    transactions: (
+      <TransactionsScreen
+        onBack={() => setActiveTab('home')}
+        onAddTransaction={() => {
+          floatingChatEmitter.emitClose();
+          setShowAddTransaction(true);
+        }}
+      />
+    ),
+    group: (
+      <GroupScreen
+        onGroupDetailChange={(isOpen) => {
+          setIsGroupDetailOpen(isOpen);
+        }}
+        onConsumeInitialNav={() => {
+          setGroupNavTarget(null);
+        }}
+        initialGroupId={groupNavTarget?.groupId}
+        initialGroupName={groupNavTarget?.groupName}
+        initialFinanceTarget={groupNavTarget?.financeTarget}
+        initialTab={groupNavTarget?.tab}
+        initialKidWalletId={groupNavTarget?.kidWalletId}
+        initialKidSubTab={groupNavTarget?.kidSubTab}
+      />
+    ),
+    budget: (
+      <BudgetScreen
+        onBack={() => setActiveTab('home')}
+        onNavigateToReports={() => {
+          floatingChatEmitter.emitClose();
+          setShowPeriodicReports(true);
+        }}
+        onNavigateToSettings={() => {
+          floatingChatEmitter.emitClose();
+          setShowProfile(true);
+        }}
+      />
+    ),
+    goals: <GoalsScreen onBack={() => setActiveTab('home')} />,
+  }[activeTab];
+
+  const isDarkStatusBar = isDark ? false : (activeTab === 'home' || activeTab === 'group' || activeTab === 'budget' || activeTab === 'goals');
+
+  const user = authStorage.getUser();
+  const isChildAccount = Boolean(user?.childAccount && user?.childWalletGroupId);
+
+  return (
+    <View style={[styles.container, { backgroundColor: themeColors.background }]}>
+      <View style={styles.content}>{screen}</View>
+      {/* Ẩn thanh 5 nút điều hướng đáy khi đang ở ngân sách, mục tiêu hoặc mở chi tiết nhóm (đối với tài khoản bé thì luôn giữ 5 nút dưới cùng) */}
+      {(isChildAccount || (!(activeTab === 'group' && isGroupDetailOpen) && activeTab !== 'budget' && activeTab !== 'goals')) && (
+        <BottomNav
+          activeTab={activeTab}
+          onChange={(tab) => {
+            floatingChatEmitter.emitClose();
+            const curUser = authStorage.getUser();
+            if (tab === 'group' && curUser?.childAccount && curUser.childWalletGroupId) {
+              setGroupNavTarget({
+                groupId: curUser.childWalletGroupId,
+                tab: 'CHAT',
+              });
+            } else {
+              setGroupNavTarget(null);
+            }
+            setActiveTab(tab);
+          }}
+          onScanInvoice={() => {
+            floatingChatEmitter.emitClose();
+            setScanInvoiceInitialStep('CAMERA');
+            setShowScanInvoice(true);
+          }}
+          onProfile={() => {
+            floatingChatEmitter.emitClose();
+            setShowProfile(true);
+          }}
+        />
+      )}
+
+      {/* 2 Icon tròn nổi ở góc dưới: Chat Nhóm (trên) & Chat AI FinAI (dưới) */}
+      <FloatingChatIcons
+        visible={!showOnboardingWizard && !(activeTab === 'group' && isGroupDetailOpen)}
+        onOpenAiChat={() => setShowAiAssistant(true)}
+        onOpenGroupChat={(groupId, groupName) => {
+          setGroupNavTarget({
+            groupId,
+            groupName,
+            tab: 'CHAT',
+          });
+          setActiveTab('group');
+        }}
+      />
+
+      {/* Modal Hoàn thiện hồ sơ khi đăng ký mới bằng Google */}
+      <Modal
+        visible={showCompleteProfile}
+        animationType="slide"
+        transparent={false}
+        onRequestClose={() => {}}
+      >
+        <CompleteProfileModal
+          visible={showCompleteProfile}
+          onSuccess={() => {
+            setShowCompleteProfile(false);
+            setTimeout(() => {
+              checkInitialOnboarding();
+            }, 300);
+          }}
+          onSkip={() => {
+            setShowCompleteProfile(false);
+            setTimeout(() => {
+              checkInitialOnboarding();
+            }, 300);
+          }}
+        />
+      </Modal>
+
+      {/* Onboarding Walkthrough 7 màn hình sóng chuẩn Finora */}
+      <Modal
+        visible={showOnboardingWizard}
+        animationType="fade"
+        transparent={false}
+        onRequestClose={() => {}}
+      >
+        <FinoraOnboardingWalkthrough
+          userName={authStorage.getUser()?.fullName}
+          onComplete={() => {
+            setShowOnboardingWizard(false);
+          }}
+        />
+      </Modal>
+      <StatusBar style={isDarkStatusBar ? 'dark' : 'light'} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.paper },
+  content: { flex: 1 },
+});
+
