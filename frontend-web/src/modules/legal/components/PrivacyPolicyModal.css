@@ -1,0 +1,155 @@
+.privacy-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(6px);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: privacyFadeIn 0.2s ease-out;
+}
+
+.privacy-modal-sheet {
+  background: #ffffff;
+  color: #1e293b;
+  width: 100%;
+  max-width: 640px;
+  max-height: 85vh;
+  border-radius: 20px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  animation: privacyScaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.privacy-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid #f1f5f9;
+  background: #f8fafc;
+  flex-shrink: 0;
+}
+
+.privacy-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.privacy-modal-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.privacy-modal-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.privacy-modal-subtitle {
+  margin: 2px 0 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.privacy-modal-close {
+  background: #e2e8f0;
+  border: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #475569;
+  font-weight: bold;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+
+.privacy-modal-close:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+
+.privacy-modal-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.privacy-modal-intro {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+}
+
+.privacy-modal-intro p {
+  margin: 0;
+}
+
+.privacy-sec-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+
+.privacy-sec-card h4 {
+  margin: 0 0 8px 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #007F53;
+}
+
+.privacy-sec-card ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #334155;
+}
+
+.privacy-sec-card li {
+  margin-bottom: 6px;
+}
+
+.privacy-sec-card li:last-child {
+  margin-bottom: 0;
+}
+
+.privacy-sec-card p {
+  margin: 0;
+  color: #334155;
+}
+
+.privacy-modal-footer {
+  padding: 14px 24px;
+  border-top: 1px solid #f1f5f9;
+  background: #ffffff;
+  display: flex;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* [WIP] Style tam thoi cho giao dien desktop */
+.temp-dev-container {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
