@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Finora",
+    "slug": "finora-personal-finance",
+    "scheme": ["finora", "com.finora.app"],
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./src/modules/app/assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.finora.app"
+    },
+    "android": {
+      "package": "com.finora.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./src/modules/app/assets/android-icon-foreground.png",
+        "backgroundImage": "./src/modules/app/assets/android-icon-background.png",
+        "monochromeImage": "./src/modules/app/assets/android-icon-monochrome.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      "expo-web-browser",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker",
+      "expo-secure-store",
+      "expo-image"
+    ]
+  }
+}
