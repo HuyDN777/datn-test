@@ -22,12 +22,6 @@ import com.finance.finance.modules.auth.repository.RefreshTokenRepository;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     
     public static final String AUTH_SESSION_ID = "finora.authSessionId";
@@ -55,9 +49,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
+            }
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException |
+                 org.springframework.security.core.userdetails.UsernameNotFoundException ex) {
+            log.debug("Bearer credentials rejected: {}", ex.getClass().getSimpleName());
+        } catch (Exception ex) {
+            log.error("Could not set user authentication in security context", ex);
+        }
+        
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null
+                && authentication.getPrincipal() instanceof com.finance.finance.modules.user.entity.User user
+                && !user.isAdmin()
+                && !request.getRequestURI().equals(request.getContextPath() + "/api/v1/auth/logout")
+                && systemConfigService.maintenanceEnabled()) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"errorCode\":\"MAINTENANCE_MODE\",\"message\":\"Finora đang bảo trì. Vui lòng thử lại sau.\"}");
+            return;
+        }
+        filterChain.doFilter(request, response);
+    }
+    
+    private String getJwtFromRequest(HttpServletRequest request) {
+        String bearerToken = request.getHeader("Authorization");
+        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+            return bearerToken.substring(7);
+        }
+        return null;
     }
 }
