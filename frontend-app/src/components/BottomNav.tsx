@@ -75,12 +75,6 @@ export function BottomNav({
           <Text
             style={[
               styles.tabLabel,
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
               { color: inactiveColor },
               currentTab === 'home' && { color: activeColor, fontWeight: '600' },
             ]}
@@ -165,9 +159,101 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
           </Text>
         </Pressable>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+        {/* 5. Cá nhân */}
+        <Pressable
+          onPress={onProfile}
+          style={styles.tabItem}
+          accessibilityRole="tab"
+          accessibilityLabel="Cá nhân"
+        >
+          <View
+            style={[
+              styles.iconPill,
+              currentTab === 'profile' && { backgroundColor: activePillBg },
+            ]}
+          >
+            <User
+              size={22}
+              color={currentTab === 'profile' ? activeColor : inactiveColor}
+              strokeWidth={currentTab === 'profile' ? 2.4 : 2}
+            />
+          </View>
+          <Text
+            style={[
+              styles.tabLabel,
+              { color: inactiveColor },
+              currentTab === 'profile' && { color: activeColor, fontWeight: '600' },
+            ]}
+          >
+            Cá nhân
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: -3 },
+    elevation: 6,
+  },
+  barContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    height: 56,
+    paddingHorizontal: 8,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  iconPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  tabLabel: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 1,
+  },
+  centerButtonWrap: {
+    width: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#059669',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: -22,
+    borderWidth: 3.5,
+    borderColor: '#FFFFFF',
+    shadowColor: '#059669',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
+  },
+  scanButtonPressed: {
+    transform: [{ scale: 0.94 }],
+    opacity: 0.9,
+  },
+});
