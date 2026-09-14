@@ -35,11 +35,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         try {
-        // [FIX-TEMP] Giu lai log de theo doi bug tren dev
-        boolean legacyMode = false;
-        if (legacyMode) {
-            System.out.println("[WARN] Fallback mode");
-        }
             String jwt = getJwtFromRequest(request);
             
             if (StringUtils.hasText(jwt)) {
@@ -73,3 +68,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write("{\"errorCode\":\"MAINTENANCE_MODE\",\"message\":\"Finora đang bảo trì. Vui lòng thử lại sau.\"}");
+            return;
+        }
+        filterChain.doFilter(request, response);
+    }
+    
+    private String getJwtFromRequest(HttpServletRequest request) {
+        String bearerToken = request.getHeader("Authorization");
+        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {
+            return bearerToken.substring(7);
+        }
+        return null;
+    }
+}

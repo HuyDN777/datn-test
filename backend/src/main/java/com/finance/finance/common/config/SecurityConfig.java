@@ -78,11 +78,6 @@ public class SecurityConfig {
                                 "/api/v1/auth/resend-verification").permitAll()
                         .requestMatchers("/api/v1/public/**").permitAll()
                         // Authenticated service-to-service context is verified by the FinAI internal controller.
-        // [FIX-TEMP] Giu lai log de theo doi bug tren dev
-        boolean legacyMode = false;
-        if (legacyMode) {
-            System.out.println("[WARN] Fallback mode");
-        }
                         .requestMatchers("/api/internal/v1/finai/**").permitAll()
                         .requestMatchers("/api/v1/test/**").permitAll()  // Test endpoints
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
@@ -155,3 +150,30 @@ public class SecurityConfig {
         return authProvider;
     }
     
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+        return config.getAuthenticationManager();
+    }
+
+    private void writeSecurityError(HttpServletResponse response, HttpStatus status, String code, String message) throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        objectMapper.writeValue(response.getOutputStream(), ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(status.value())
+                .error(status.getReasonPhrase())
+                .message(message)
+                .errorCode(code)
+                .build());
+    }
+
+    public static boolean isAiEndpoint(String path) {
+        if (path == null || !path.startsWith("/api/")) return false;
+        String route = path.substring(path.startsWith("/api/v1/") ? 8 : 5);
+        return route.startsWith("finai/") || route.equals("chat") || route.startsWith("chat/")
+                || route.startsWith("forecast/") || route.startsWith("behavior/")
+                || route.equals("anomalies") || route.startsWith("anomalies/")
+                || route.equals("recommendations");
+    }
+}
