@@ -233,12 +233,6 @@ export function ForgotPasswordModal({
               <View style={[styles.stepLine, step === 'new_password' && styles.stepLineActive]} />
               <View
                 style={[styles.stepDot, step === 'new_password' && styles.stepDotActive]}
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
               />
             </View>
 
@@ -490,10 +484,301 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
             </View>
 
             {/* Footer popup */}
+            <View style={styles.footerBox}>
+              <Pressable onPress={onClose} style={styles.cancelBtn}>
+                <Text style={styles.cancelBtnText}>Quay lại Đăng nhập</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(7, 37, 28, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  keyboardWrap: {
+    width: '100%',
+    maxWidth: 400,
+    alignItems: 'center',
+  },
+  sheet: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 14,
+    shadowColor: '#00281e',
+    shadowOpacity: 0.28,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 4,
+  },
+  titleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 6,
+  },
+  keyIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EAF8F1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyIcon: {
+    fontSize: 16,
+  },
+  title: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#12251f',
+  },
+  subtitle: {
+    fontSize: 11,
+    color: '#69756f',
+    marginTop: 1,
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F3F5F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#576b61',
+  },
+
+  /* Step Indicator */
+  stepIndicatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 8,
+    gap: 6,
+  },
+  stepDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#dce3df',
+  },
+  stepDotActive: {
+    backgroundColor: '#006747',
+    width: 16,
+    borderRadius: 3,
+  },
+  stepLine: {
+    width: 16,
+    height: 2,
+    backgroundColor: '#e5e9e7',
+  },
+  stepLineActive: {
+    backgroundColor: '#006747',
+  },
+
+  alertBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFF1F0',
+    borderWidth: 1,
+    borderColor: '#FFD8D6',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginVertical: 4,
+  },
+  alertIcon: {
+    fontSize: 12,
+  },
+  alertText: {
+    fontSize: 11.5,
+    color: '#D93025',
+    fontWeight: '600',
+    flex: 1,
+  },
+
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginVertical: 4,
+  },
+  successIcon: {
+    fontSize: 12,
+  },
+  successText: {
+    fontSize: 11.5,
+    color: '#166534',
+    fontWeight: '600',
+    flex: 1,
+  },
+
+  scrollBody: {
+    paddingVertical: 4,
+  },
+
+  stepGroup: {
+    gap: 8,
+  },
+  formLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#12251f',
+  },
+  required: {
+    color: '#006747',
+  },
+  inputWrap: {
+    width: '100%',
+    height: 42,
+    borderWidth: 1,
+    borderColor: '#dce3df',
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  inputWrapFocused: {
+    borderColor: '#009a70',
+    borderWidth: 1.5,
+  },
+  input: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#12251f',
+    height: '100%',
+    paddingVertical: 0,
+    letterSpacing: 0,
+  },
+  otpInput: {
+    textAlign: 'center',
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 8,
+    color: '#006747',
+  },
+  eyeBtn: {
+    padding: 6,
+  },
+
+  otpActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    marginTop: -2,
+  },
+  changeEmailText: {
+    fontSize: 11.5,
+    color: '#6b7571',
+    fontWeight: '600',
+  },
+  resendOtpText: {
+    fontSize: 11.5,
+    color: '#006747',
+    fontWeight: '700',
+  },
+  resendOtpDisabled: {
+    color: '#9ca3af',
+  },
+
+  passwordHintBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EAF8F1',
+    borderWidth: 1,
+    borderColor: '#C7E8D8',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  passwordHintIcon: {
+    fontSize: 11,
+  },
+  passwordHintText: {
+    fontSize: 10.5,
+    color: '#006747',
+    flex: 1,
+    lineHeight: 14,
+  },
+
+  ctaBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#006747',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    shadowColor: '#004c3b',
+    shadowOpacity: 0.22,
+    shadowOffset: { width: 0, height: 3 },
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  ctaBtnDisabled: {
+    opacity: 0.7,
+  },
+  ctaBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  footerBox: {
+    alignItems: 'center',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f3f2',
+    marginTop: 6,
+  },
+  cancelBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+  },
+  cancelBtnText: {
+    fontSize: 12,
+    color: '#006747',
+    fontWeight: '700',
+  },
+
+  pressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.988 }],
+  },
+});
+

@@ -238,12 +238,6 @@ export const authStorage = {
   triggerSessionExpired() {
     console.warn('[Auth] triggerSessionExpired called');
     this.clear();
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     if (onSessionExpiredCallback) {
       onSessionExpiredCallback();
     }
@@ -501,10 +495,308 @@ export const authApi = {
       clearTimeout(timeoutId);
       const resData = await response.json();
 
+      if (!response.ok) {
+        throw new Error(resData.message || 'Không thể gửi mã xác thực. Vui lòng kiểm tra lại');
+      }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Hết thời gian yêu cầu gửi OTP (Timeout). Vui lòng thử lại.');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Xác nhận mã OTP đăng ký trước khi hoàn tất (/api/v1/auth/verify-register-otp)
+   */
+  async verifyRegisterOtp(email: string, otp: string): Promise<{ emailVerificationToken: string }> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/verify-register-otp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ email, otp }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Mã OTP không đúng hoặc đã hết hạn.');
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Hết thời gian xác thực OTP (Timeout). Vui lòng thử lại.');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Gọi API đăng ký backend Spring Boot (/api/v1/auth/register)
+   */
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-Name': deviceName,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw Object.assign(new Error(resData.message || 'Đăng ký tài khoản thất bại'), {
+          errorCode: resData.errorCode,
+        });
+      }
+
+      if (resData.data?.user && resData.data?.tokens) {
+        authStorage.setAuth(resData.data.user, resData.data.tokens);
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Kết nối máy chủ quá hạn (timeout).');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Gọi API đăng nhập backend Spring Boot (/api/v1/auth/login)
+   */
+  async login(data: LoginRequest): Promise<AuthResponse> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s timeout
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-Name': deviceName,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Tài khoản hoặc mật khẩu không chính xác');
+      }
+
+      if (resData.data?.user && resData.data?.tokens) {
+        authStorage.setAuth(resData.data.user, resData.data.tokens);
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (
+        controller.signal.aborted ||
+        err?.name === 'AbortError' ||
+        String(err?.message || '').toLowerCase().includes('canceled')
+      ) {
+        throw new Error('Kết nối máy chủ quá hạn (timeout). Vui lòng kiểm tra mạng hoặc thử lại.');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Bước 1 Quên mật khẩu: Gửi OTP khôi phục qua email (/api/v1/auth/forgot-password)
+   */
+  async forgotPassword(email: string): Promise<{ success: boolean; message: string }> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ email }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Gửi mã khôi phục thất bại');
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Kết nối máy chủ quá hạn (timeout).');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Bước 2 Quên mật khẩu: Xác thực mã OTP 6 số (/api/v1/auth/verify-reset-otp)
+   */
+  async verifyResetOtp(email: string, otp: string): Promise<{ success: boolean; message: string }> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/verify-reset-otp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ email, otp }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Mã OTP không hợp lệ hoặc đã hết hạn');
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Kết nối máy chủ quá hạn (timeout).');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Bước 3 Quên mật khẩu: Thiết lập mật khẩu mới (/api/v1/auth/reset-password)
+   */
+  async resetPassword(data: { email?: string; token: string; newPassword: string }): Promise<{ success: boolean; message: string }> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(data),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Đặt lại mật khẩu thất bại');
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Kết nối máy chủ quá hạn (timeout).');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Đăng nhập hoặc đăng ký nhanh bằng Google ID Token (/api/v1/auth/google)
+   */
+  async loginWithGoogle(idToken: string): Promise<any> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/google`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-Name': deviceName,
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ idToken }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      const resData = await response.json();
+
+      if (!response.ok) {
+        throw new Error(resData.message || 'Đăng nhập bằng Google thất bại');
+      }
+
+      if (resData.data?.user && resData.data?.tokens) {
+        authStorage.setAuth(resData.data.user, resData.data.tokens);
+      }
+
+      return resData;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') {
+        throw new Error('Kết nối máy chủ xác thực Google quá hạn (timeout).');
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Đăng xuất khỏi hệ thống (/api/v1/auth/logout)
+   */
+  async logout(allDevices = false): Promise<void> {
+    const epoch = authStorage.sessionEpoch();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      if (authStorage.getToken()) {
+        await authFetch(`${API_BASE_URL}/auth/logout`, {
+          method: 'POST',
+          body: JSON.stringify({ all_devices: allDevices }),
+          signal: controller.signal,
+        });
+      }
+    } catch {
+      // A network failure should still sign out on this device.
+    } finally {
+      clearTimeout(timeout);
+      if (authStorage.sessionEpoch() === epoch) authStorage.clear();
+    }
+  },
 };
+
