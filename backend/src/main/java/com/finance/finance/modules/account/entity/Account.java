@@ -47,12 +47,6 @@ public class Account {
     @Column(name = "balance", nullable = false, precision = 15, scale = 2)
     private BigDecimal balance;
     
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     // Bank/Institution related fields
     @Column(name = "bank_id")
     private UUID bankId;
@@ -105,9 +99,66 @@ public class Account {
     // Bank sync related
     @Column(name = "is_synced")
     @Builder.Default
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private Boolean isSynced = false;
+    
+    @Column(name = "last_synced_at")
+    private LocalDateTime lastSyncedAt;
+    
+    @Column(name = "sync_seq")
+    @Builder.Default
+    private Long syncSeq = 0L; // For sync ordering
+    
+    // Timestamps
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+    
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+    
+    // Optimistic locking
+    @Version
+    @Column(name = "version")
+    private Integer version;
+    
+    // Helper methods
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+    
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+        this.isActive = false;
+    }
+    
+    public boolean isCreditCard() {
+        return AccountType.CREDIT_CARD.equals(this.accountType);
+    }
+    
+    public BigDecimal getCreditUsed() {
+        if (!isCreditCard() || creditLimit == null) {
+            return BigDecimal.ZERO;
+        }
+        return balance.abs();
+    }
+    
+    public BigDecimal getCreditAvailable() {
+        if (!isCreditCard() || creditLimit == null) {
+            return BigDecimal.ZERO;
+        }
+        return creditLimit.subtract(getCreditUsed());
+    }
+    
+    public Double getUtilizationPercentage() {
+        if (!isCreditCard() || creditLimit == null || creditLimit.compareTo(BigDecimal.ZERO) == 0) {
+            return 0.0;
+        }
+        return getCreditUsed().divide(creditLimit, 4, BigDecimal.ROUND_HALF_UP)
+                .multiply(BigDecimal.valueOf(100))
+                .doubleValue();
     }
 }
