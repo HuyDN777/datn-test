@@ -59,12 +59,6 @@ public class AccountController {
     @PostMapping
     public ResponseEntity<Map<String, Object>> createAccount(
             @AuthenticationPrincipal User user,
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             @Valid @RequestBody CreateAccountRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         log.info("Create account request from user: {}", user.getId());
@@ -132,8 +126,80 @@ public class AccountController {
             @Valid @RequestBody UpdateAccountRequest request) {
         log.info("Update account: {} for user: {}", id, user.getId());
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        AccountResponse accountResponse = accountService.updateAccount(user.getId(), id, request);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", accountResponse);
+        response.put("message", "Tài khoản đã được cập nhật");
+
+        return ResponseEntity.ok(response);
     }
+
+    /**
+     * Xóa account
+     * DELETE /api/v1/accounts/{id}
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> deleteAccount(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @RequestParam(required = false, defaultValue = "0") Integer version,
+            @RequestParam(required = false) UUID moveTransactionsTo) {
+        log.info("Delete account: {} for user: {}", id, user.getId());
+
+        accountService.deleteAccount(user.getId(), id, version, moveTransactionsTo);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", moveTransactionsTo != null ?
+                "Tài khoản đã được xóa. Giao dịch đã được chuyển sang tài khoản khác." :
+                "Tài khoản đã được xóa");
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Lấy tổng quan tài sản
+     * GET /api/v1/accounts/summary
+     */
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Object>> getAccountsSummary(
+            @AuthenticationPrincipal User user,
+            @RequestParam(required = false, defaultValue = "VND") String baseCurrency) {
+        log.info("Get accounts summary for user: {}", user.getId());
+
+        AccountSummaryResponse summaryResponse = accountService.getAccountsSummary(user.getId(), baseCurrency);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", summaryResponse);
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Điều chỉnh số dư
+     * POST /api/v1/accounts/{id}/adjust-balance
+     * Idempotent: Prevent duplicate balance adjustments
+     */
+    @Idempotent(resourceType = "balance_adjustment")
+    @PostMapping("/{id}/adjust-balance")
+    public ResponseEntity<Map<String, Object>> adjustBalance(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @Valid @RequestBody AdjustBalanceRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        log.info("Adjust balance for account: {} by user: {}", id, user.getId());
+
+        AdjustBalanceResponse adjustResponse = accountService.adjustBalance(user.getId(), id, request);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", adjustResponse);
+        response.put("message", "Số dư đã được điều chỉnh. Giao dịch điều chỉnh đã được tạo.");
+
+        return ResponseEntity.ok(response);
+    }
+
 }
