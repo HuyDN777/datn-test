@@ -215,12 +215,6 @@ public class AccountService {
 
         return mapToResponse(account, false);
     }
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     /**
      * Lấy danh sách accounts
@@ -453,9 +447,279 @@ public class AccountService {
                         .totalBalance((BigDecimal) row[2])
                         .totalBalanceInBase((BigDecimal) row[2]) // TODO: Currency conversion
                         .build())
+                .collect(Collectors.toList());
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        // Get net worth trend (last 30 days)
+        // TODO: Implement actual trend calculation
+        List<AccountSummaryResponse.NetWorthTrend> trends = new ArrayList<>();
+
+        return AccountSummaryResponse.builder()
+                .summary(summary)
+                .byType(byType)
+                .byCurrency(byCurrency)
+                .netWorthTrend30Days(trends)
+                .build();
+    }
+
+    /**
+     * Điều chỉnh số dư
+     */
+    @Transactional
+    public AdjustBalanceResponse adjustBalance(UUID userId, UUID accountId, AdjustBalanceRequest request) {
+        log.info("Adjusting balance for account: {}", accountId);
+
+        Account account = accountRepository.findByIdAndUserId(accountId, userId)
+                .orElseThrow(() -> new AccountNotFoundException("Không tìm thấy tài khoản"));
+
+        if (!account.isCreditCard() && request.getNewBalance().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Số dư tài khoản không được âm");
+        }
+        BigDecimal oldBalance = account.getBalance();
+        BigDecimal adjustmentAmount = request.getNewBalance().subtract(oldBalance);
+
+        account.setBalance(request.getNewBalance());
+        account = accountRepository.save(account);
+
+        UUID adjustmentTxId = null;
+        try {
+            // Attempt to create adjustment transaction if possible
+            LocalDate adjustmentDate = request.getAdjustmentDate() != null ? 
+                    request.getAdjustmentDate() : LocalDate.now();
+
+            BigDecimal absAmount = adjustmentAmount.abs();
+            if (absAmount.compareTo(BigDecimal.ZERO) > 0) {
+                Transaction adjustmentTx = Transaction.builder()
+                        .userId(userId)
+                        .accountId(accountId)
+                        .type(adjustmentAmount.compareTo(BigDecimal.ZERO) >= 0 ? 
+                                TransactionType.INCOME : TransactionType.EXPENSE)
+                        .amount(absAmount)
+                        .baseAmount(absAmount)
+                        .exchangeRate(BigDecimal.ONE)
+                        .feeAmount(BigDecimal.ZERO)
+                        .baseFee(BigDecimal.ZERO)
+                        .currencyCode(account.getCurrencyCode())
+                        .occurredDate(adjustmentDate)
+                        .occurredAt(adjustmentDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant())
+                        .note(request.getReason())
+                        .descriptionRaw("Điều chỉnh số dư")
+                        .source(com.finance.finance.common.enums.TransactionSource.MANUAL)
+                        .build();
+
+                adjustmentTx = transactionRepository.save(adjustmentTx);
+                adjustmentTxId = adjustmentTx.getId();
+                log.info("Balance adjusted and transaction created: {}", adjustmentTxId);
+            }
+        } catch (Exception e) {
+            log.warn("Could not create adjustment transaction record: {}", e.getMessage());
+        }
+
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.ACCOUNT_BALANCE_ADJUSTED)
+                    .actorId(userId)
+                    .subjectUserId(userId)
+                    .resourceType("ACCOUNT")
+                    .resourceId(accountId)
+                    .relatedResourceId(adjustmentTxId)
+                    .oldValues(Map.of("balance", oldBalance))
+                    .newValues(Map.of("balance", request.getNewBalance(), "adjustmentAmount", adjustmentAmount))
+                    .reasonCode(request.getReason() != null ? "MANUAL_ADJUSTMENT" : null)
+                    .build());
+        }
+
+        return AdjustBalanceResponse.builder()
+                .accountId(accountId)
+                .oldBalance(oldBalance)
+                .newBalance(request.getNewBalance())
+                .adjustmentAmount(adjustmentAmount)
+                .adjustmentTransactionId(adjustmentTxId)
+                .reason(request.getReason())
+                .build();
+    }
+
+    /**
+     * Lấy lịch sử số dư
+     */
+    @Transactional(readOnly = true)
+    public BalanceHistoryResponse getBalanceHistory(UUID userId, UUID accountId, 
+                                                    LocalDate fromDate, LocalDate toDate, String interval) {
+        log.info("Getting balance history for account: {} from {} to {}", accountId, fromDate, toDate);
+
+        Account account = accountRepository.findByIdAndUserId(accountId, userId)
+                .orElseThrow(() -> new AccountNotFoundException("Không tìm thấy tài khoản"));
+
+        // Calculate starting balance
+        BigDecimal startingBalance = calculateBalanceAtDate(account, fromDate);
+
+        // Get balance history data
+        List<Object[]> historyData = accountRepository.getBalanceHistory(
+                accountId, fromDate, toDate, startingBalance);
+
+        List<BalanceHistoryResponse.BalancePoint> balancePoints = new java.util.ArrayList<>();
+        for (Object[] row : historyData) {
+            balancePoints.add(BalanceHistoryResponse.BalancePoint.builder()
+                    .date((LocalDate) row[0])
+                    .balance((BigDecimal) row[2])
+                    .income(BigDecimal.ZERO)
+                    .expense(BigDecimal.ZERO)
+                    .netChange((BigDecimal) row[1])
+                    .build());
+        }
+
+        // Calculate summary with actual data
+        BigDecimal endingBalance = account.getBalance();
+        
+        // Calculate income and expense in this period
+        Instant fromInstant = fromDate.atStartOfDay().atZone(java.time.ZoneId.systemDefault()).toInstant();
+        Instant toInstant = toDate.plusDays(1).atStartOfDay().atZone(java.time.ZoneId.systemDefault()).toInstant();
+        
+        BigDecimal totalIncome = transactionRepository.sumIncomeInPeriod(accountId, fromInstant, toInstant);
+        BigDecimal totalExpense = transactionRepository.sumExpenseInPeriod(accountId, fromInstant, toInstant);
+        
+        // Find highest and lowest balance from history
+        BigDecimal highestBalance = startingBalance;
+        BigDecimal lowestBalance = startingBalance;
+        
+        for (BalanceHistoryResponse.BalancePoint point : balancePoints) {
+            if (point.getBalance().compareTo(highestBalance) > 0) {
+                highestBalance = point.getBalance();
+            }
+            if (point.getBalance().compareTo(lowestBalance) < 0) {
+                lowestBalance = point.getBalance();
+            }
+        }
+        
+        BalanceHistoryResponse.HistorySummary summary = BalanceHistoryResponse.HistorySummary.builder()
+                .startingBalance(startingBalance)
+                .endingBalance(endingBalance)
+                .netChange(endingBalance.subtract(startingBalance))
+                .totalIncome(totalIncome != null ? totalIncome : BigDecimal.ZERO)
+                .totalExpense(totalExpense != null ? totalExpense : BigDecimal.ZERO)
+                .highestBalance(highestBalance)
+                .lowestBalance(lowestBalance)
+                .build();
+
+        return BalanceHistoryResponse.builder()
+                .account(BalanceHistoryResponse.AccountInfo.builder()
+                        .id(accountId)
+                        .name(account.getName())
+                        .build())
+                .period(BalanceHistoryResponse.Period.builder()
+                        .from(fromDate)
+                        .to(toDate)
+                        .interval(interval != null ? interval : "day")
+                        .build())
+                .balanceHistory(balancePoints)
+                .summary(summary)
+                .build();
+    }
+
+    /**
+     * Map Account entity to AccountResponse
+     */
+    private AccountResponse mapToResponse(Account account, boolean includeStats) {
+        AccountResponse.AccountResponseBuilder builder = AccountResponse.builder()
+                .id(account.getId())
+                .name(account.getName())
+                .accountType(account.getAccountType())
+                .currencyCode(account.getCurrencyCode())
+                .balance(account.getBalance())
+                .displayBalance(formatBalance(account.getBalance(), account.getCurrencyCode()))
+                .accountNumberMasked(account.getAccountNumberMasked())
+                .phoneNumber(account.getPhoneNumber())
+                .cardNumberLast4(account.getCardNumberLast4())
+                .icon(account.getIcon())
+                .color(account.getColor())
+                .description(account.getDescription())
+                .displayOrder(account.getDisplayOrder())
+                .isIncludedInTotal(account.getIsIncludedInTotal())
+                .isActive(account.getIsActive())
+                .isSynced(account.getIsSynced())
+                .lastSyncedAt(account.getLastSyncedAt())
+                .syncSeq(account.getSyncSeq())
+                .createdAt(account.getCreatedAt())
+                .updatedAt(account.getUpdatedAt())
+                .version(account.getVersion());
+
+        // Add bank info if available
+        if (account.getBankId() != null) {
+            bankRepository.findById(account.getBankId()).ifPresent(bank -> 
+                builder.bank(AccountResponse.BankInfo.builder()
+                        .id(bank.getId().toString())
+                        .name(bank.getShortName() != null ? bank.getShortName() : bank.getName())
+                        .logoUrl(bank.getLogoUrl())
+                        .build())
+            );
+        }
+
+        // Add credit card specific fields
+        if (account.isCreditCard()) {
+            builder.creditLimit(account.getCreditLimit())
+                    .creditUsed(account.getCreditUsed())
+                    .creditAvailable(account.getCreditAvailable())
+                    .utilizationPercentage(account.getUtilizationPercentage())
+                    .billingCycleDay(account.getBillingCycleDay())
+                    .paymentDueDay(account.getPaymentDueDay())
+                    .nextPaymentDue(calculateNextPaymentDue(account));
+        }
+
+        // Add statistics if requested
+        if (includeStats) {
+            Object[] statsData = accountRepository.getAccountStatistics(account.getId());
+            if (statsData != null) {
+                builder.stats(AccountResponse.AccountStats.builder()
+                        .totalIncome((BigDecimal) statsData[0])
+                        .totalExpense((BigDecimal) statsData[1])
+                        .transactionCount(((Number) statsData[2]).intValue())
+                        .averageTransaction((BigDecimal) statsData[3])
+                        .largestIncome((BigDecimal) statsData[4])
+                        .largestExpense((BigDecimal) statsData[5])
+                        .firstTransactionDate((LocalDate) statsData[6])
+                        .lastTransactionDate((LocalDate) statsData[7])
+                        .build());
+            }
+        }
+
+        return builder.build();
+    }
+
+    private String formatBalance(BigDecimal balance, String currencyCode) {
+        NumberFormat formatter = NumberFormat.getInstance(new Locale("vi", "VN"));
+        return formatter.format(balance) + " " + currencyCode;
+    }
+
+    private LocalDate calculateNextPaymentDue(Account account) {
+        if (account.getPaymentDueDay() == null) return null;
+        
+        LocalDate today = LocalDate.now();
+        LocalDate nextDue = LocalDate.of(today.getYear(), today.getMonth(), account.getPaymentDueDay());
+        
+        if (nextDue.isBefore(today)) {
+            nextDue = nextDue.plusMonths(1);
+        }
+        
+        return nextDue;
+    }
+
+    private BigDecimal calculateBalanceAtDate(Account account, LocalDate date) {
+        // Calculate balance at specific date by summing all transactions before that date
+        LocalDate today = LocalDate.now();
+        
+        // If date is today or future, return current balance
+        if (!date.isBefore(today)) {
+            return account.getBalance();
+        }
+        
+        // Calculate transactions from date until today
+        Instant dateStart = date.atStartOfDay().atZone(java.time.ZoneId.systemDefault()).toInstant();
+        Instant todayStart = today.atStartOfDay().atZone(java.time.ZoneId.systemDefault()).toInstant();
+        
+        // Sum all transactions between date and today
+        BigDecimal transactionSum = transactionRepository.sumTransactionsInPeriod(
+                account.getId(), dateStart, todayStart);
+        
+        // Balance at date = current balance - sum of transactions since then
+        return account.getBalance().subtract(transactionSum != null ? transactionSum : BigDecimal.ZERO);
     }
 }
