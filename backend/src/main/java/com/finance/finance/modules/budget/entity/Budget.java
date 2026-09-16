@@ -49,12 +49,6 @@ public class Budget {
     
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount;
@@ -110,9 +104,68 @@ public class Budget {
     // Optimistic locking
     @Version
     @Column(name = "version")
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private Integer version;
+    
+    // Helper methods
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+    
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+    }
+    
+    public boolean isActive() {
+        LocalDate now = LocalDate.now();
+        return !isDeleted() && !now.isBefore(startDate) && !now.isAfter(endDate);
+    }
+    
+    public boolean isPast() {
+        return LocalDate.now().isAfter(endDate);
+    }
+    
+    public boolean isFuture() {
+        return LocalDate.now().isBefore(startDate);
+    }
+    
+    public void addItem(BudgetItem item) {
+        items.add(item);
+        item.setBudget(this);
+    }
+    
+    public void removeItem(BudgetItem item) {
+        items.remove(item);
+        item.setBudget(null);
+    }
+    
+    public void calculateAndUpdateStatus() {
+        if (totalAmount == null || totalAmount.compareTo(BigDecimal.ZERO) == 0) {
+            this.percentageUsed = 0.0;
+            this.remainingAmount = totalAmount;
+            this.status = BudgetStatus.ON_TRACK;
+            return;
+        }
+        
+        if (spentAmount == null) {
+            spentAmount = BigDecimal.ZERO;
+        }
+        
+        this.remainingAmount = totalAmount.subtract(spentAmount);
+        this.percentageUsed = spentAmount.divide(totalAmount, 4, BigDecimal.ROUND_HALF_UP)
+                .multiply(BigDecimal.valueOf(100))
+                .doubleValue();
+        
+        // Update status based on percentage and date
+        if (isPast()) {
+            this.status = BudgetStatus.COMPLETED;
+        } else if (percentageUsed > 100) {
+            this.status = BudgetStatus.EXCEEDED;
+        } else if (percentageUsed >= alertThresholdPercentage) {
+            this.status = BudgetStatus.WARNING;
+        } else {
+            this.status = BudgetStatus.ON_TRACK;
+        }
+        
+        this.lastCalculatedAt = LocalDateTime.now();
     }
 }

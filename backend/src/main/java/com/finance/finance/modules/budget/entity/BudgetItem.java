@@ -35,12 +35,6 @@ public class BudgetItem {
     private Budget budget;
     
     @Column(name = "category_id", nullable = false)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     private UUID categoryId;
     
     @Column(name = "name", length = 100)
@@ -80,9 +74,51 @@ public class BudgetItem {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+    
+    // Optimistic locking
+    @Version
+    @Column(name = "version")
+    private Integer version;
+    
+    // Helper methods
+    public void calculateAndUpdateStatus() {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) == 0) {
+            this.percentageUsed = 0.0;
+            this.remaining = amount;
+            this.alertLevel = AlertLevel.OK;
+            return;
+        }
+        
+        if (spentAmount == null) {
+            spentAmount = BigDecimal.ZERO;
+        }
+        
+        this.remaining = amount.subtract(spentAmount);
+        this.percentageUsed = spentAmount.divide(amount, 4, BigDecimal.ROUND_HALF_UP)
+                .multiply(BigDecimal.valueOf(100))
+                .doubleValue();
+        
+        // Update alert level
+        if (percentageUsed > 100) {
+            this.alertLevel = AlertLevel.CRITICAL;
+        } else if (percentageUsed >= alertThresholdPercentage) {
+            this.alertLevel = AlertLevel.WARNING;
+        } else {
+            this.alertLevel = AlertLevel.OK;
+        }
+        
+        this.lastCalculatedAt = LocalDateTime.now();
+    }
+    
+    public boolean isOnTrack() {
+        return alertLevel == AlertLevel.OK;
+    }
+    
+    public boolean isExceeded() {
+        return percentageUsed != null && percentageUsed > 100;
     }
 }
