@@ -17,12 +17,6 @@ public class CreateAccountRequest {
     
     @NotBlank(message = "Tên tài khoản không được để trống")
     @Size(min = 1, max = 100, message = "Tên tài khoản phải từ 1-100 ký tự")
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     private String name;
     
     @NotNull(message = "Loại tài khoản không được để trống")
@@ -44,9 +38,29 @@ public class CreateAccountRequest {
     
     @Pattern(regexp = "^[0-9]{4}$", message = "4 số cuối thẻ phải là 4 chữ số")
     private String cardNumberLast4; // For credit cards
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    
+    // Credit card specific
+    @DecimalMin(value = "0.0", message = "Hạn mức tín dụng phải >= 0")
+    private BigDecimal creditLimit;
+    
+    @Min(value = 1, message = "Ngày chu kỳ thanh toán phải từ 1-31")
+    @Max(value = 31, message = "Ngày chu kỳ thanh toán phải từ 1-31")
+    private Integer billingCycleDay;
+    
+    @Min(value = 1, message = "Ngày đến hạn thanh toán phải từ 1-31")
+    @Max(value = 31, message = "Ngày đến hạn thanh toán phải từ 1-31")
+    private Integer paymentDueDay;
+    
+    // Display settings
+    @Size(max = 10, message = "Icon tối đa 10 ký tự")
+    private String icon;
+    
+    @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Mã màu phải theo định dạng hex (#RRGGBB)")
+    private String color;
+    
+    @Size(max = 500, message = "Mô tả tối đa 500 ký tự")
+    private String description;
+    
+    @Builder.Default
+    private Boolean isIncludedInTotal = true;
 }
