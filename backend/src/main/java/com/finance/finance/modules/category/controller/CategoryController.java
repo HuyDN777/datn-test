@@ -31,12 +31,6 @@ public class CategoryController {
     private final CategoryService categoryService;
 
     @PostMapping
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     public ResponseEntity<Map<String, Object>> createCategory(
             @AuthenticationPrincipal User user,
             @Valid @RequestBody CreateCategoryRequest request) {
@@ -74,8 +68,45 @@ public class CategoryController {
             @PathVariable UUID id) {
         log.info("Get category: {} for user: {}", id, user.getId());
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        CategoryResponse categoryResponse = categoryService.getCategoryById(user.getId(), id);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", categoryResponse);
+
+        return ResponseEntity.ok(response);
     }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> updateCategory(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateCategoryRequest request) {
+        log.info("Update category: {} for user: {}", id, user.getId());
+
+        CategoryResponse categoryResponse = categoryService.updateCategory(user.getId(), id, request);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", categoryResponse);
+        response.put("message", "Danh mục đã được cập nhật");
+
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> deleteCategory(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id) {
+        log.info("Delete category: {} for user: {}", id, user.getId());
+
+        categoryService.deleteCategory(user.getId(), id);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", "Danh mục đã được xóa");
+
+        return ResponseEntity.ok(response);
+    }
+
 }
