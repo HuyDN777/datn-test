@@ -52,12 +52,6 @@ public class Transaction {
     private TransactionType type;
     
     @Column(name = "amount", nullable = false, precision = 19, scale = 4)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     private BigDecimal amount;
     
     @Column(name = "currency_code", nullable = false, length = 3)
@@ -117,9 +111,73 @@ public class Transaction {
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     private String location;
     
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @Column(name = "category_source", length = 20)
+    private String categorySource;
+    
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category_status", nullable = false)
+    @Builder.Default
+    private CategoryStatus categoryStatus = CategoryStatus.CONFIRMED;
+    
+    @Column(name = "ai_confidence", precision = 3, scale = 2)
+    private BigDecimal aiConfidence;
+    
+    @Column(name = "external_id", length = 191)
+    private String externalId;
+    
+    @Column(name = "client_uuid")
+    private UUID clientUuid;
+    
+    @Column(name = "sync_seq")
+    private Long syncSeq;
+    
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+    
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+    
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+    
+    @Version
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Long version = 0L;
+    
+    // Business methods
+    
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+    
+    public void markAsDeleted() {
+        this.deletedAt = Instant.now();
+    }
+    
+    public boolean isTransfer() {
+        return type == TransactionType.TRANSFER;
+    }
+    
+    public boolean isIncome() {
+        return type == TransactionType.INCOME;
+    }
+    
+    public boolean isExpense() {
+        return type == TransactionType.EXPENSE;
+    }
+    
+    public boolean hasCategory() {
+        return categoryId != null;
+    }
+    
+    public boolean hasReceipt() {
+        return receiptId != null;
+    }
+    
+    public boolean isExcludedFromReport() {
+        return isExcludedFromReport;
     }
 }
