@@ -22,12 +22,6 @@ public class CreateTransactionRequest {
     @NotNull(message = "Transaction type is required")
     private TransactionType transactionType;
     
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @NotNull(message = "Account ID is required")
     private UUID accountId;
     
@@ -53,9 +47,34 @@ public class CreateTransactionRequest {
     
     @NotNull(message = "Transaction date is required")
     private LocalDate transactionDate;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    
+    private LocalTime transactionTime;
+    
+    // Required for INCOME/EXPENSE, null for TRANSFER
+    private UUID categoryId;
+    
+    private UUID receiptId;
+    private String receiptUrl;
+    
+    private LocationDto location;
+    
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
+    private String note;
+    
+    private Boolean isRecurring;
+    
+    @DecimalMin(value = "0", message = "Transfer fee must be non-negative")
+    private BigDecimal transferFee;
+    
+    private Boolean isExcludedFromReport;
+    
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LocationDto {
+        private Double latitude;
+        private Double longitude;
+        private String address;
     }
 }
