@@ -17,12 +17,6 @@ import java.util.Map;
  */
 @Slf4j
 @RestController
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 @RequestMapping("/api/v1/reports")
 @RequiredArgsConstructor
 public class ReportExportController {
@@ -43,9 +37,28 @@ public class ReportExportController {
         String aiInsight = null;
         Object insightObj = body.get("aiInsight");
         if (insightObj instanceof Map<?, ?> insightMap) {
+            Object textVal = insightMap.get("text");
+            aiInsight = textVal != null ? textVal.toString() : null;
+        } else if (insightObj instanceof String str) {
+            aiInsight = str;
+        }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> categories = (List<Map<String, Object>>) body.getOrDefault("categories", Collections.emptyList());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> topExpenses = (List<Map<String, Object>>) body.getOrDefault("topExpenses", Collections.emptyList());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> comparisons = (List<Map<String, Object>>) body.getOrDefault("comparisons", Collections.emptyList());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> dailyTrend = (List<Map<String, Object>>) body.getOrDefault("dailyTrend", Collections.emptyList());
+
+        byte[] pdfBytes = financialReportPdfService.generateFinancialReportPdf(
+                dateRange, walletName, totalIncome, totalExpense, netCashFlow, savingRate,
+                categories, topExpenses, comparisons, dailyTrend, aiInsight
+        );
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"BaoCao_TaiChinh.pdf\"")
+                .body(pdfBytes);
     }
 }
