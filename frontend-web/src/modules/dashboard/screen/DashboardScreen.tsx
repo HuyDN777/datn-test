@@ -199,12 +199,6 @@ export function DashboardScreen({ onNotify, onAddTransaction }: Props) {
   };
 
   useEffect(() => {
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     loadDashboardData();
     const unsubscribeFinAi = subscribeFinAiActionCompleted(() => {
       loadDashboardData(true);
@@ -420,10 +414,258 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
               <span className="size-1.5 rounded-full bg-[#10b981]" />
               {monthSummary.transactionCount} giao dịch
             </span>
+            <span className="flex items-center gap-1">
+              <FinanceIcon name="wallet" size={13} /> {accounts.length} nguồn ví
+            </span>
+          </div>
+        </article>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+        {/* Card 3: TỔNG CHI TIÊU THÁNG */}
+        <article className="overview-white-card sm:col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+              TỔNG CHI TIÊU THÁNG
+            </span>
+            <span className="icon-box-red">
+              <FinanceIcon name="shopping-bag" size={20} />
+            </span>
+          </div>
+
+          <div className="my-2">
+            <div className="text-3xl sm:text-[34px] font-bold text-[#0F172A] tracking-normal text-headline flex items-baseline gap-1">
+              {isLoading ? '...' : (
+                <>
+                  <span>{Math.round(monthSummary.totalExpense).toLocaleString('vi-VN')}</span>
+                  <span className="text-[#ef4444] dark:text-rose-400 font-semibold text-2xl sm:text-[28px]">₫</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-xs text-[#64748B] text-sub mb-2 font-medium">
+              <span>
+                {budgetTotal > 0 ? `Đã dùng ${budgetPercent}% hạn mức` : `Tổng đã chi trong tháng`}
+              </span>
+              <strong className="text-[#0F172A] font-bold text-headline">
+                {budgetTotal > 0 ? formatVND(budgetTotal) : formatVND(monthSummary.totalExpense)}
+              </strong>
+            </div>
+            <div className="budget-progress-track h-2 w-full rounded-full overflow-hidden">
+              <div
+                className="budget-progress-fill h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(100, budgetPercent || (monthSummary.totalExpense > 0 ? 100 : 0))}%` }}
+              />
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* 2. KHU VỰC GIỮA: DÒNG TIỀN THEO TUẦN & GIAO DỊCH GẦN ĐÂY */}
+      <section className="grid grid-cols-1 items-stretch gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.18fr)_minmax(380px,0.82fr)] mb-8">
+        {/* Biểu đồ: Dòng tiền theo tuần */}
+        <article className="overview-main-panel min-w-0">
+          <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-[#0F172A] text-headline">Dòng tiền theo tuần</h2>
+                <p className="text-xs text-[#64748B] text-sub mt-0.5">
+                  Đối chiếu Thu nhập vs Chi tiêu chu kỳ 4 tuần Tháng {currentMonthNum}
+                </p>
+              </div>
+              <div className="flex items-center gap-3 sm:gap-4 text-xs font-semibold shrink-0">
+                <span className="flex items-center gap-1.5 text-[#0F172A] text-headline whitespace-nowrap">
+                  <span className="size-2.5 rounded-full chart-legend-income shrink-0" /> Thu nhập
+                </span>
+                <span className="flex items-center gap-1.5 text-[#0F172A] text-headline whitespace-nowrap">
+                  <span className="size-2.5 rounded-full chart-legend-expense shrink-0" /> Chi tiêu
+                </span>
+              </div>
+            </div>
+
+            {/* Vùng vẽ các cột (Cột Thu nhập xanh lá đậm và Cột Chi tiêu xanh ngọc nhạt/bạc hà bo tròn đỉnh) */}
+            <div className="mt-6 sm:mt-8 flex min-h-[200px] sm:min-h-[220px] items-end justify-around gap-1.5 sm:gap-4 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B]">
+              {weeksData.map((week) => (
+                <div key={week.label} className="flex flex-col items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                  <div className="flex h-36 sm:h-40 items-end justify-center gap-1 sm:gap-2">
+                    {/* Cột Thu nhập: Xanh đậm bo tròn chuẩn theo ảnh mẫu */}
+                    <div
+                      className="w-3.5 sm:w-6 rounded-t-full chart-bar-income transition-all duration-500 relative group cursor-pointer"
+                      style={{ height: week.income > 0 ? `${Math.max(6, week.incomePercent)}%` : '0%' }}
+                    >
+                      {week.income > 0 && (
+                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 hidden group-hover:block z-20 whitespace-nowrap rounded bg-gray-900 px-2 py-0.5 text-[10px] text-white shadow pointer-events-none">
+                          +{formatVND(week.income)}
+                        </div>
+                      )}
+                    </div>
+                    {/* Cột Chi tiêu: Xanh mint / ngọc nhạt bo tròn chuẩn theo ảnh mẫu */}
+                    <div
+                      className="w-3.5 sm:w-6 rounded-t-full chart-bar-expense transition-all duration-500 relative group cursor-pointer"
+                      style={{ height: week.expense > 0 ? `${Math.max(6, week.expensePercent)}%` : '0%' }}
+                    >
+                      {week.expense > 0 && (
+                        <div className="absolute -top-7 left-1/2 -translate-x-1/2 hidden group-hover:block z-20 whitespace-nowrap rounded bg-gray-900 px-2 py-0.5 text-[10px] text-white shadow pointer-events-none">
+                          -{formatVND(week.expense)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <strong className={`block text-[11px] sm:text-xs font-bold leading-tight ${week.isCurrent ? 'text-[#007F53] dark:text-emerald-400' : 'text-[#0F172A] text-headline'}`}>
+                      {week.label}{week.isCurrent ? ' (Nay)' : ''}
+                    </strong>
+                    <span className="text-[10px] sm:text-[11px] text-[#64748B] text-sub whitespace-nowrap">{week.date}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Dòng tiền thuần tích lũy (Net Savings) */}
+          <div className="net-savings-pill-box mt-5">
+            <span className="flex items-center gap-2 text-[#0F172A] text-headline font-bold text-xs min-w-0">
+              <FinanceIcon name="trend" size={16} className="text-[#007F53] dark:text-emerald-400 shrink-0" />
+              <span className="leading-snug">Dòng tiền thuần tích lũy:</span>
+            </span>
+            <strong className={`text-sm font-bold shrink-0 whitespace-nowrap ${monthSummary.netCashFlow >= 0 ? 'text-[#007F53] dark:text-emerald-400' : 'text-[#dc2626] dark:text-rose-400'}`}>
+              {monthSummary.netCashFlow >= 0 ? '+' : ''}{Math.round(monthSummary.netCashFlow).toLocaleString('vi-VN')} ₫
+            </strong>
+          </div>
+        </article>
+
+        {/* Cột phải: Giao dịch gần đây */}
+        <article className="overview-main-panel min-w-0">
+          <div>
+            <div className="flex items-center justify-between pb-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-[#0F172A] text-headline">Giao dịch gần đây</h2>
+                <p className="text-xs text-[#64748B] text-sub mt-0.5">
+                  {transactions.length} hoạt động tài chính mới nhất
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#E2E8F0] dark:divide-white/5">
+              {isLoading ? (
+                <div className="py-8 text-center text-xs text-gray-400">Đang tải giao dịch...</div>
+              ) : visibleTransactions.length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400 italic">
+                  Chưa có giao dịch thu/chi nào trong tháng {currentMonthNum}
+                </div>
+              ) : (
+                visibleTransactions.map((tx) => {
+                  const isIncome = tx.transactionType === 'INCOME';
+                  return (
+                    <div key={tx.id} className="py-3 flex items-center justify-between gap-2 text-xs min-w-0">
+                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                        <span
+                          className={`size-9 sm:size-10 grid place-items-center rounded-xl shrink-0 ${isIncome
+                              ? 'tx-icon-income'
+                              : 'tx-icon-expense'
+                            }`}
+                        >
+                          {renderTransactionCategoryIcon(tx.category?.icon, isIncome, 17, tx.category?.name)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-[#0F172A] text-headline truncate text-[13px]">
+                            {tx.description || tx.category?.name || 'Giao dịch'}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B] text-sub mt-0.5">
+                            <span className="tx-category-badge rounded px-1.5 sm:px-2 py-0.5 font-semibold text-[10px] sm:text-[11px] truncate max-w-[120px]">
+                              {tx.category?.name || (isIncome ? 'Thu nhập' : 'Chi tiêu')}
+                            </span>
+                            <span className="whitespace-nowrap">{formatDisplayDate(tx.transactionDate)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className={`font-bold text-[13px] sm:text-sm block whitespace-nowrap ${isIncome ? 'tx-amount-income' : 'tx-amount-expense'}`}>
+                          {isIncome ? '+' : '-'}{formatVND(tx.amount)}
+                        </strong>
+                        <span className="text-[10px] sm:text-[11px] text-[#64748B] text-sub block truncate max-w-[90px] sm:max-w-none ml-auto">{tx.accountName || 'Ví'}</span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Nút nhập nhanh khoản thu/chi xanh nhạt full width */}
+          <button
+            className="quick-add-bar-btn mt-4 w-full"
+            type="button"
+            onClick={onAddTransaction}
+          >
+            <FinanceIcon name="plus" size={16} /> Nhập nhanh khoản thu/chi
+          </button>
+        </article>
+      </section>
+
+      {/* 3. HÀNG DƯỚI: TÀI KHOẢN & NGUỒN TIỀN (TÀI SẢN THANH KHOẢN) - Ẩn đối với tài khoản trẻ em */}
+      {!isChildAccount && (
+        <section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm sm:text-base font-bold text-[#0F172A] text-headline">
+              <FinanceIcon name="bank" size={18} className="text-[#007F53] dark:text-emerald-400 shrink-0" />
+              <span>Tài khoản &amp; Nguồn tiền</span>
+            </h2>
+            <span className="rounded-full bg-[#E6F4EA] px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-bold text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-300 whitespace-nowrap">
+              {accounts.length} tài khoản liên kết
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {isLoading ? (
+              <div className="col-span-full py-8 text-center text-xs text-gray-400">Đang tải nguồn tiền...</div>
+            ) : accounts.length === 0 ? (
+              <div className="col-span-full py-8 text-center text-xs text-gray-400 italic">
+                Chưa có tài khoản nào được tạo. Hãy nhấn "Quản lý Ví" để thêm ví!
+              </div>
+            ) : (
+              accounts.map((acc) => {
+                const isCredit = acc.accountType === 'CREDIT_CARD';
+                const delta = getAccountDelta(acc.id);
+                return (
+                  <article key={acc.id} className="overview-account-card">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] block">
+                          {acc.name}
+                        </span>
+                        <p className="text-xs text-[#64748B] text-sub mt-0.5">
+                          {acc.accountNumberMasked ? `•••• ${acc.accountNumberMasked.slice(-4)} · Hoạt động` : (acc.phoneNumber ? `${acc.phoneNumber} · Hoạt động` : (isCredit ? 'Thẻ tín dụng · Hoạt động' : 'Ví hoạt động'))}
+                        </p>
+                      </div>
+                      <span className="acc-icon-box bg-[#E6F4EA] text-[#007F53] dark:bg-emerald-950 dark:text-emerald-400">
+                        <FinanceIcon name={getAccountIcon(acc.accountType)} size={20} />
+                      </span>
+                    </div>
+
+                    <div className="my-2">
+                      <strong className="text-2xl sm:text-[28px] font-bold text-[#0F172A] text-headline tracking-normal flex items-baseline gap-1">
+                        <span>{Math.round(acc.balance).toLocaleString('vi-VN')}</span>
+                        <span className="text-[#007F53] dark:text-emerald-400 text-xl font-semibold">₫</span>
+                      </strong>
+                      <p className="text-xs text-[#64748B] text-sub mt-1">
+                        {acc.description || (isCredit ? 'Hạn mức linh hoạt hàng ngày' : 'Tài khoản thanh toán chính')}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-xs dark:border-[#1E293B]">
+                      <span className={`inline-flex items-center gap-1 font-bold ${delta >= 0 ? 'text-[#10b981]' : 'text-[#f43f5e]'}`}>
+                        <FinanceIcon name="trend" size={13} /> {delta >= 0 ? '+' : ''}{Math.round(delta).toLocaleString('vi-VN')} ₫
+                      </span>
+                      <span className="text-[#64748B] text-sub font-medium">Biến động tháng</span>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

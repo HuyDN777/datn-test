@@ -1,0 +1,302 @@
+/* DashboardScreen.css - Pixel-Perfect Clean Aesthetic as User Provided */
+
+.dashboard-content {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  background-color: #F8FAFC;
+  color: #0F172A;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ========================================================
+   1. TOP KPI CARDS
+   ======================================================== */
+
+/* Card 1: Tổng số dư khả dụng (Gradient Ngọc lục bảo sang trọng như Quản lý thu chi & Quản lý ví) */
+.overview-balance-card {
+  position: relative;
+  background: linear-gradient(135deg, #004D3B 0%, #007F53 55%, #009663 100%);
+  border-radius: 20px;
+  padding: 22px 24px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 165px;
+  box-shadow: 0 10px 28px -6px rgba(7, 84, 63, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.overview-balance-card::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.overview-balance-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px -6px rgba(7, 84, 63, 0.42);
+}
+
+/* Biểu tượng thẻ góc phải của Card 1 */
+.overview-balance-card .wallet-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: grid;
+  place-items: center;
+  color: #a8ebca;
+}
+
+/* Card 2 & 3: Thẻ trắng có viền bo tròn */
+.overview-white-card {
+  position: relative;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid #E2E8F0;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 160px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.overview-white-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.05);
+}
+
+/* Icon tròn bo góc của Card 2 & 3 */
+.overview-white-card .icon-box-mint {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #E6F4EA;
+  display: grid;
+  place-items: center;
+  color: #10b981;
+}
+
+.overview-white-card .icon-box-red {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #feecef;
+  display: grid;
+  place-items: center;
+  color: #f43f5e;
+}
+
+/* ========================================================
+   2. MIDDLE PANELS (DÒNG TIỀN THEO TUẦN & GIAO DỊCH GẦN ĐÂY)
+   ======================================================== */
+.overview-main-panel {
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #E2E8F0;
+  padding: 24px 26px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.overview-main-panel:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
+}
+
+/* Hộp Net Savings xanh nhạt bo tròn ở dưới biểu đồ */
+.net-savings-pill-box {
+  background: #ECFDF5;
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Quick add button ở cuối danh sách giao dịch */
+.quick-add-bar-btn {
+  background: #f0f6ff;
+  color: #007F53;
+  border-radius: 14px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.2s ease;
+}
+
+.quick-add-bar-btn:hover {
+  background: #e1efff;
+  color: #04382a;
+}
+
+/* ========================================================
+   3. BOTTOM ROW: TÀI KHOẢN & NGUỒN TIỀN
+   ======================================================== */
+.overview-account-card {
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid #E2E8F0;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 175px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.overview-account-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.06);
+}
+
+.overview-account-card .acc-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+}
+
+/* ========================================================
+   4. LIGHT MODE EXPLICIT RULES (Đồng bộ Quản lý thu chi & Quản lý ví)
+   ======================================================== */
+html:not(.dark) .dashboard-content {
+  background-color: #f6f8f6 !important;
+  color: #14251f !important;
+}
+
+html:not(.dark) .overview-white-card,
+html:not(.dark) .overview-main-panel,
+html:not(.dark) .overview-account-card {
+  background-color: #ffffff !important;
+  border-color: #e2ece5 !important;
+  color: #14251f !important;
+  box-shadow: 0 4px 20px -4px rgba(18, 38, 30, 0.05) !important;
+}
+
+html:not(.dark) .dashboard-content .text-headline {
+  color: #14251f !important;
+}
+
+html:not(.dark) .dashboard-content .text-sub {
+  color: #64748b !important;
+}
+
+html:not(.dark) .dashboard-content h2,
+html:not(.dark) .dashboard-content h3 {
+  color: #0f172a !important;
+}
+
+html:not(.dark) .net-savings-pill-box {
+  background-color: #eef7f2 !important;
+  border: 1px solid #d8eade !important;
+}
+
+html:not(.dark) .quick-add-bar-btn {
+  background-color: #edf7f2 !important;
+  color: #07543f !important;
+  border: 1px solid #cbe4d6 !important;
+}
+
+html:not(.dark) .quick-add-bar-btn:hover {
+  background-color: #deefe6 !important;
+  color: #04382a !important;
+}
+
+html:not(.dark) .overview-white-card .icon-box-mint,
+html:not(.dark) .overview-account-card .acc-icon-box {
+  background-color: #e8f7f0 !important;
+  color: #10b981 !important;
+  border: 1px solid #c9eee0 !important;
+}
+
+html:not(.dark) .overview-white-card .icon-box-red {
+  background-color: #fff1f2 !important;
+  color: #f43f5e !important;
+  border: 1px solid #fecdd3 !important;
+}
+
+/* Giao diện sáng: Icon giao dịch, nhãn danh mục và số tiền đỏ tươi nổi bật */
+html:not(.dark) .tx-icon-expense {
+  background-color: #fff1f2 !important;
+  color: #ef4444 !important;
+  border: 1px solid #fecdd3 !important;
+}
+
+html:not(.dark) .tx-icon-income {
+  background-color: #ecfdf5 !important;
+  color: #10b981 !important;
+  border: 1px solid #a7f3d0 !important;
+}
+
+html:not(.dark) .tx-category-badge {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+html:not(.dark) .tx-amount-expense {
+  color: #ef4444 !important; /* Đỏ tươi nổi bật, rực rỡ */
+}
+
+html:not(.dark) .tx-amount-income {
+  color: #10b981 !important;
+}
+
+/* Màu cột biểu đồ Dòng tiền theo tuần (chuẩn ảnh mẫu: Thu nhập xanh lá đậm #056247, Chi tiêu xanh mint/ngọc nhạt #93e6be) */
+.chart-bar-income,
+.chart-legend-income {
+  background-color: #056247;
+}
+
+.chart-bar-expense,
+.chart-legend-expense {
+  background-color: #9fe7c7;
+}
+
+html:not(.dark) .chart-bar-income,
+html:not(.dark) .chart-legend-income {
+  background-color: #065e44 !important;
+}
+
+html:not(.dark) .chart-bar-expense,
+html:not(.dark) .chart-legend-expense {
+  background-color: #9de4c4 !important;
+}
+
+/* [WIP] Style tam thoi cho giao dien desktop */
+.temp-dev-container {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
