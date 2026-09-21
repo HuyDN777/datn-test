@@ -294,9 +294,184 @@ html:not(.dark) .chart-legend-expense {
   background-color: #9de4c4 !important;
 }
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+/* Thanh hạn mức chi tiêu giao diện sáng */
+html:not(.dark) .budget-progress-track {
+  background-color: #f1f5f9 !important;
 }
+
+html:not(.dark) .budget-progress-fill {
+  background: linear-gradient(90deg, #fb7185 0%, #ef4444 100%) !important;
+}
+
+/* ========================================================
+   5. DARK MODE STYLES (Tông Deep Navy & Emerald mượt mà theo Quản lý thu chi & Quản lý ví)
+   ======================================================== */
+html.dark .dashboard-content {
+  background-color: #0B0F19 !important;
+  color: #cbd5e1 !important;
+}
+
+/* Các thẻ chỉ số & khung panel: Nền xanh navy #111827, viền #1E293B sắc nét, không bị đen xì */
+html.dark .overview-white-card,
+html.dark .overview-main-panel,
+html.dark .overview-account-card {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.45) !important;
+  color: #F8FAFC !important;
+}
+
+/* Card 1 Tổng số dư: Giữ tông xanh lục bảo đậm đà / Forest Emerald sang trọng trong Dark Mode */
+html.dark .overview-balance-card {
+  background: linear-gradient(135deg, #032b1f 0%, #064e3b 55%, #08634c 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.28) !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+html.dark .overview-balance-card::after {
+  display: block !important;
+  opacity: 0.12;
+}
+
+html.dark .overview-balance-card .wallet-icon-box {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #a7f3d0 !important;
+}
+
+html.dark .dashboard-content h2,
+html.dark .dashboard-content h3,
+html.dark .dashboard-content .text-headline {
+  color: #f1f5f9 !important;
+}
+
+/* Các nhãn tiêu đề thẻ (TỔNG THU NHẬP THÁNG, TỔNG CHI TIÊU THÁNG, TÊN VÍ...):
+   Chuyển sang màu trắng xám sáng dịu (#cbd5e1 / #e2e8f0), hoàn toàn rõ nét trên nền tối */
+html.dark .overview-white-card span.uppercase,
+html.dark .overview-account-card span.uppercase {
+  color: #cbd5e1 !important;
+  font-weight: 700 !important;
+}
+
+/* Tiêu đề trên thẻ Tổng số dư khả dụng */
+html.dark .overview-balance-card span.uppercase {
+  color: #a7f3d0 !important;
+  font-weight: 700 !important;
+}
+
+html.dark .dashboard-content .text-sub {
+  color: #94a3b8 !important;
+}
+
+/* Các dòng thông tin phụ như số tài khoản (•••• 7890 · Hoạt động) */
+html.dark .overview-account-card .text-sub {
+  color: #94a3b8 !important;
+}
+
+html.dark .net-savings-pill-box {
+  background: #09202f !important;
+  border: 1px solid #1F2937 !important;
+}
+
+html.dark .quick-add-bar-btn {
+  background: #111827 !important;
+  border: 1px solid #1E293B !important;
+  color: #38bdf8 !important;
+}
+
+html.dark .quick-add-bar-btn:hover {
+  background: #1F2937 !important;
+  border-color: #1E293B !important;
+  color: #7dd3fc !important;
+}
+
+/* Icon box trong Dark Mode */
+html.dark .overview-white-card .icon-box-mint,
+html.dark .overview-account-card .acc-icon-box {
+  background-color: #0b3426 !important;
+  border: 1px solid #145941 !important;
+  color: #34d399 !important;
+}
+
+html.dark .overview-white-card .icon-box-red {
+  background-color: #3b1724 !important;
+  border: 1px solid #581f33 !important;
+  color: #fb7185 !important;
+}
+
+/* Giao diện tối: Icon và nhãn danh mục giao dịch */
+html.dark .tx-icon-expense {
+  background-color: #3b1724 !important;
+  color: #fb7185 !important;
+  border: 1px solid #581f33 !important;
+}
+
+html.dark .tx-icon-income {
+  background-color: #0b3426 !important;
+  color: #34d399 !important;
+  border: 1px solid #145941 !important;
+}
+
+html.dark .tx-category-badge {
+  background-color: #111827 !important;
+  color: #94A3B8 !important;
+  border: 1px solid #1E293B !important;
+}
+
+html.dark .tx-amount-expense {
+  color: #fb7185 !important;
+}
+
+html.dark .tx-amount-income {
+  color: #34d399 !important;
+}
+
+/* Thanh hạn mức chi tiêu giao diện tối */
+html.dark .budget-progress-track {
+  background-color: #0B0F19 !important;
+  border: 1px solid #1F2937 !important;
+}
+
+html.dark .budget-progress-fill {
+  background: linear-gradient(90deg, #f43f5e 0%, #fb7185 100%) !important;
+}
+
+/* Biểu đồ Dòng tiền theo tuần trong Dark Mode:
+   - Thu nhập: Xanh ngọc lục bảo tươi sáng, nổi bật trên nền tối (#10b981 / #059669)
+   - Chi tiêu: Xanh mint / bạc hà êm mắt (#6ee7b7 / #a7f3d0) đúng tinh thần ảnh mẫu */
+html.dark .chart-bar-income,
+html.dark .chart-legend-income {
+  background-color: #10b981 !important;
+}
+
+html.dark .chart-bar-expense,
+html.dark .chart-legend-expense {
+  background-color: #5eead4 !important;
+}
+
+@media (max-width: 640px) {
+  .overview-balance-card,
+  .overview-white-card,
+  .overview-main-panel,
+  .overview-account-card {
+    padding: 16px;
+    border-radius: 16px;
+    min-height: auto;
+  }
+
+  .overview-balance-card .wallet-icon-box,
+  .overview-white-card .icon-box-mint,
+  .overview-white-card .icon-box-red,
+  .overview-account-card .acc-icon-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .net-savings-pill-box {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
