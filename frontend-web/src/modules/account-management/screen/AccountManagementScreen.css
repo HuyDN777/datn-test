@@ -306,10 +306,193 @@ html.dark .wallet-management-page {
   background-color: #0B0F19 !important;
 }
 
-
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+/* 1. Ba thẻ Metric trên cùng trong Dark Mode: Nền xanh navy rõ rệt #111827 */
+html.dark .wallet-stat-card {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.45) !important;
 }
+
+html.dark .wallet-stat-card::before {
+  opacity: 0.95;
+}
+
+/* Thẻ Tài sản khả dụng: Xanh Navy điểm ngọc */
+html.dark .wallet-stat-card.is-assets {
+  background: radial-gradient(circle at top left, rgba(16, 185, 129, 0.12) 0%, transparent 70%), #111827 !important;
+  border-color: #1b454e !important;
+}
+
+html.dark .wallet-stat-card.is-assets .text-\[\#07543f\],
+html.dark .wallet-stat-card.is-assets .text-\[\#007F53\] {
+  color: #34d399 !important;
+}
+
+html.dark .wallet-stat-card.is-assets .bg-emerald-50 {
+  background: #113636 !important;
+  border-color: #1a5654 !important;
+  color: #34d399 !important;
+}
+
+html.dark .wallet-stat-card.is-assets .border-t {
+  border-color: #1E293B !important;
+}
+
+html.dark .wallet-stat-card.is-assets .text-\[\#6b7f73\] {
+  color: #94A3B8 !important;
+}
+
+/* Thẻ Dư nợ thẻ & Nợ */
+html.dark .wallet-stat-card.is-debts {
+  background: radial-gradient(circle at top left, rgba(244, 63, 94, 0.12) 0%, transparent 70%), #111827 !important;
+  border-color: #442232 !important;
+}
+
+html.dark .wallet-stat-card.is-debts .text-\[\#e11d48\] {
+  color: #fb7185 !important;
+}
+
+html.dark .wallet-stat-card.is-debts .bg-rose-50 {
+  background: #3b1724 !important;
+  border-color: #581f33 !important;
+  color: #fb7185 !important;
+}
+
+html.dark .wallet-stat-card.is-debts .border-t {
+  border-color: #1E293B !important;
+}
+
+html.dark .wallet-stat-card.is-debts .text-\[\#8c6769\] {
+  color: #a88d9c !important;
+}
+
+/* Thẻ Net Worth: Giữ tông xanh ngọc lục bảo Emerald sang trọng trong Dark Mode */
+html.dark .net-worth-hero-card {
+  background: linear-gradient(135deg, #032b1f 0%, #064e3b 55%, #08634c 100%) !important;
+  border: 1px solid rgba(16, 185, 129, 0.28) !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+html.dark .net-worth-hero-card .text-3xl {
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .net-worth-hero-card .text-\[\#a8ebca\] {
+  color: #a7f3d0 !important;
+}
+
+html.dark .net-worth-hero-card .text-\[\#cbf4df\] {
+  color: #6ee7b7 !important;
+}
+
+html.dark .net-worth-hero-card .bg-white\/15 {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #a7f3d0 !important;
+}
+
+/* 2. Thanh lọc Filter & Nút thêm ví chuẩn theo ảnh mẫu */
+html.dark section.rounded-2xl.border.bg-white {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+/* Nút Active (như Tất cả nguồn tiền): Tông xanh ngọc lục bảo Emerald bo tròn mềm mại */
+html.dark .filter-tab-pill.is-active {
+  background: linear-gradient(135deg, #0e7a56 0%, #085a3e 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  box-shadow: 0 2px 10px rgba(5, 122, 85, 0.35) !important;
+  border-radius: 999px !important;
+}
+
+/* Các nút nhóm còn lại: Tông xanh đen tối bo tròn như viên thuốc, chữ xám xanh dịu */
+html.dark .filter-tab-pill:not(.is-active) {
+  background: #111827 !important;
+  color: #94A3B8 !important;
+  border: 1px solid #1E293B !important;
+  border-radius: 999px !important;
+}
+
+html.dark .filter-tab-pill:not(.is-active):hover {
+  background: #1F2937 !important;
+  color: #F8FAFC !important;
+  border-color: #1E293B !important;
+}
+
+/* 3. Banner Bảo mật / Quyền riêng tư */
+html.dark .wallet-management-page div[class*="from-[#edf8f2]"] {
+  background: linear-gradient(90deg, #0b2b3a 0%, #111827 100%) !important;
+  border-color: #1E293B !important;
+  color: #bae6fd !important;
+}
+
+html.dark .wallet-management-page div[class*="from-[#edf8f2]"] strong {
+  color: #38bdf8 !important;
+}
+
+/* Nút Thêm ví mới trong Dark Mode: Xanh ngọc êm mắt tiệp màu với nút Tất cả nguồn tiền, không phát sáng lóa */
+html.dark button[class*="bg-[#07543f]"],
+html.dark button[class*="bg-[#007F53]"] {
+  background: #0d6d4d !important;
+  color: #e6f6ee !important;
+  font-weight: 600 !important;
+  border: 1px solid #148a63 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+}
+
+html.dark button[class*="bg-[#07543f]"]:hover,
+html.dark button[class*="bg-[#007F53]"]:hover {
+  background: #11815b !important;
+  border-color: #1aa074 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+  transform: none !important;
+}
+
+/* 4. XÓA BỎ HOÀN TOÀN CÁC MẢNG TRẮNG / ÁNH SÁNG TRẮNG TRÊN THẺ VÀ NET WORTH TRONG DARK MODE */
+html.dark .net-worth-hero-card::before,
+html.dark .net-worth-hero-card::after,
+html.dark .wallet-item-card::before,
+html.dark .wallet-item-card::after {
+  display: none !important;
+}
+
+/* Thẻ Ví Tiền Mặt: Nâng sáng tông nâu xám ấm, không bị đen sì */
+html.dark .wallet-item-card.is-cash {
+  background: linear-gradient(135deg, #42321c 0%, #291f13 60%, #171109 100%) !important;
+  border-color: #5e4626 !important;
+}
+
+/* Hộp số dư bên trong từng thẻ ví */
+html.dark .wallet-balance-box {
+  background: rgba(8, 22, 34, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #F8FAFC !important;
+}
+
+/* Empty State / Loading State */
+html.dark .wallet-management-page div.border-dashed.bg-white {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #94A3B8 !important;
+}
+
+@media (max-width: 640px) {
+  .wallet-management-page {
+    overflow-x: clip;
+  }
+
+  .wallet-stat-card {
+    padding: 16px;
+    min-height: auto;
+    border-radius: 16px;
+  }
+
+  .net-worth-hero-card {
+    border-radius: 16px;
+  }
+}
+
+

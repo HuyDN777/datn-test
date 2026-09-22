@@ -62,12 +62,6 @@ export interface AccountItem {
   color?: string;
   description?: string;
   displayOrder?: number;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   isIncludedInTotal?: boolean;
   isActive?: boolean;
   isSynced?: boolean;
@@ -137,10 +131,86 @@ export interface UpdateAccountPayload {
   balance?: number;
 }
 
+export interface AdjustBalancePayload {
+  newBalance: number;
+  adjustmentDate: string;
+  reason?: string;
+  createAdjustmentTransaction?: boolean;
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+export const accountApi = {
+  getAccountTypes: async (): Promise<AccountTypeMetadata[]> => {
+    return fetchWithCache(
+      'accounts:types',
+      async () => {
+        const res = await api.get('/accounts/types');
+        return res.data.data;
+      },
+      { freshTimeMs: 300_000, staleTimeMs: 600_000 }
+    );
+  },
+
+  getAccounts: async (params?: { includeInactive?: boolean; include_inactive?: boolean; account_type?: string }): Promise<AccountItem[]> => {
+    const resolvedParams = {
+      includeInactive: params?.includeInactive ?? params?.include_inactive ?? true,
+      accountType: params?.account_type,
+      ...params,
+    };
+    return fetchWithCache(
+      `accounts:list:${stableSerializeParams(resolvedParams)}`,
+      async () => {
+        const res = await api.get('/accounts', { params: resolvedParams });
+        const data = res.data?.data;
+        if (Array.isArray(data)) {
+          return data;
+        }
+        if (data && Array.isArray(data.accounts)) {
+          return data.accounts;
+        }
+        return [];
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 90_000 }
+    );
+  },
+
+  getAccountById: async (id: string, includeStats = true): Promise<AccountItem> => {
+    const res = await api.get(`/accounts/${id}`, { params: { include_stats: includeStats } });
+    return res.data.data;
+  },
+
+  getSummary: async (baseCurrency = 'VND'): Promise<AccountSummary> => {
+    return fetchWithCache(
+      `accounts:summary:${baseCurrency}`,
+      async () => {
+        const res = await api.get('/accounts/summary', { params: { base_currency: baseCurrency } });
+        return res.data.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 90_000 }
+    );
+  },
+
+  createAccount: async (payload: CreateAccountPayload): Promise<AccountItem> => {
+    const res = await api.post('/accounts', payload);
+    invalidateQueryCache(['accounts:', 'transactions:']);
+    return res.data.data;
+  },
+
+  updateAccount: async (id: string, payload: UpdateAccountPayload): Promise<AccountItem> => {
+    const res = await api.put(`/accounts/${id}`, payload);
+    invalidateQueryCache(['accounts:', 'transactions:']);
+    return res.data.data;
+  },
+
+  deleteAccount: async (id: string, version = 0, moveTransactionsTo?: string): Promise<void> => {
+    await api.delete(`/accounts/${id}`, {
+      params: { version, move_transactions_to: moveTransactionsTo },
+    });
+    invalidateQueryCache(['accounts:', 'transactions:']);
+  },
+
+  adjustBalance: async (id: string, payload: AdjustBalancePayload): Promise<AccountItem> => {
+    const res = await api.post(`/accounts/${id}/adjust-balance`, payload);
+    invalidateQueryCache(['accounts:', 'transactions:']);
+    return res.data.data;
+  },
 };
