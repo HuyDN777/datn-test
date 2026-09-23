@@ -1,0 +1,399 @@
+/* CashFlowManagementScreen.css - Luxury Fintech Styling */
+
+.cashflow-management-page {
+  animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Metric Summary Cards */
+.cashflow-metric-card {
+  position: relative;
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #e7eee9;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 165px;
+  box-shadow: 0 4px 18px -4px rgba(18, 38, 30, 0.05);
+  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .cashflow-management-page {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    padding-top: 14px !important;
+    padding-bottom: 95px !important;
+  }
+
+  .cashflow-metric-card,
+  .cashflow-metric-hero {
+    min-height: auto;
+    padding: 16px;
+    border-radius: 16px;
+  }
+}
+
+.cashflow-metric-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px -6px rgba(18, 38, 30, 0.09);
+  border-color: #CBD5E1;
+}
+
+.cashflow-metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: var(--card-accent, #007F53);
+  opacity: 0.85;
+}
+
+/* Net Surplus Gradient Card */
+.cashflow-metric-hero {
+  position: relative;
+  background: linear-gradient(135deg, #004D3B 0%, #007F53 55%, #009663 100%);
+  border-radius: 20px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 165px;
+  color: #ffffff;
+  box-shadow: 0 10px 28px -6px rgba(7, 84, 63, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.cashflow-metric-hero::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Transaction Filter Pills */
+.cashflow-tab-pill {
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.cashflow-tab-pill.is-active {
+  background: #007F53;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(7, 84, 63, 0.2);
+}
+
+.cashflow-tab-pill:not(.is-active) {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.cashflow-tab-pill:not(.is-active):hover {
+  background: #e3ece6;
+  color: #1a2d24;
+}
+
+/* Transaction Table */
+.cashflow-table-container {
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid #e5ede7;
+  box-shadow: 0 4px 20px -4px rgba(18, 38, 30, 0.05);
+  overflow: hidden;
+}
+
+.cashflow-table tr:hover td {
+  background-color: #F8FAFC;
+}
+
+/* Category drawer / modal */
+.category-item-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+/* ==========================================================================
+   DARK MODE STYLING FOR CASH FLOW MANAGEMENT SCREEN
+   ========================================================================== */
+
+/* 1. Page Background & Metric Cards (Kiểu màu chuẩn theo Quản lý ví) */
+html.dark .cashflow-management-page {
+  background-color: #0B0F19 !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .cashflow-metric-card {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 10px 28px -6px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.dark .cashflow-metric-card::before {
+  opacity: 0.95;
+}
+
+/* Thẻ 1: Tổng thu nhập (giống thẻ Tổng tài sản khả dụng: Xanh Navy điểm ngọc) */
+html.dark .cashflow-metric-card.is-income {
+  background: radial-gradient(circle at top left, rgba(16, 185, 129, 0.15) 0%, transparent 70%), #111827 !important;
+  border-color: #1b454e !important;
+}
+
+html.dark .cashflow-metric-card.is-income h3,
+html.dark .cashflow-metric-card.is-income .text-emerald-700 {
+  color: #10b981 !important;
+}
+
+html.dark .cashflow-metric-card.is-income .bg-emerald-50 {
+  background: #113636 !important;
+  border-color: #1a5654 !important;
+  color: #10b981 !important;
+}
+
+/* Thẻ 2: Tổng chi tiêu (giống thẻ Dư nợ thẻ & nợ: Nền tối điểm ánh đỏ hồng) */
+html.dark .cashflow-metric-card.is-expense {
+  background: radial-gradient(circle at top left, rgba(244, 63, 94, 0.15) 0%, transparent 70%), #111827 !important;
+  border-color: #442232 !important;
+}
+
+html.dark .cashflow-metric-card.is-expense h3,
+html.dark .cashflow-metric-card.is-expense .text-rose-600,
+html.dark .cashflow-metric-card.is-expense .text-rose-700 {
+  color: #f43f5e !important;
+}
+
+html.dark .cashflow-metric-card.is-expense .bg-rose-50 {
+  background: #3b1724 !important;
+  border-color: #581f33 !important;
+  color: #f43f5e !important;
+}
+
+html.dark .cashflow-metric-card .border-t {
+  border-top-color: #1E293B !important;
+}
+
+html.dark .cashflow-metric-card .text-\[\#718579\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-metric-card .text-\[\#14261e\] {
+  color: #94A3B8 !important;
+}
+
+/* Thẻ 3: Thặng dư ròng Net Cashflow (giống thẻ Tổng giá trị ròng Net Worth: Tông xanh dương đậm đà sang trọng) */
+html.dark .cashflow-metric-hero {
+  background: linear-gradient(135deg, #0a3d91 0%, #072864 60%, #041838 100%) !important;
+  border: 1px solid #144b9e !important;
+  box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.dark .cashflow-metric-hero::after {
+  display: none !important;
+}
+
+html.dark .cashflow-metric-hero h3 {
+  color: #F8FAFC !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .cashflow-metric-hero .text-emerald-200 {
+  color: #93c5fd !important;
+}
+
+html.dark .cashflow-metric-hero .bg-white\/20 {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #93c5fd !important;
+}
+
+html.dark .cashflow-metric-hero .border-white\/15 {
+  border-top-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .cashflow-metric-hero .text-emerald-100 {
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-metric-hero .text-white {
+  color: #F8FAFC !important;
+}
+
+/* 2. Filters & Search Section */
+html.dark section.rounded-2xl.border.bg-white {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] {
+  background-color: #0B0F19 !important;
+  border: 1px solid #1F2937;
+}
+
+/* Tab Pills */
+html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] button.bg-\[\#07543f\] {
+  background: linear-gradient(135deg, #0e7a56 0%, #085a3e 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  box-shadow: 0 2px 8px rgba(5, 122, 85, 0.35) !important;
+}
+
+html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] button:not(.bg-\[\#07543f\]) {
+  color: #94A3B8 !important;
+}
+
+html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] button:not(.bg-\[\#07543f\]):hover {
+  background-color: #1F2937 !important;
+  color: #F8FAFC !important;
+}
+
+/* Ô tìm kiếm */
+html.dark form input.bg-\[\#f8faf8\] {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark form input.bg-\[\#f8faf8\]:focus {
+  background-color: #0B0F19 !important;
+  border-color: #10b981 !important;
+}
+
+html.dark form input.bg-\[\#f8faf8\]::placeholder {
+  color: #64748B !important;
+}
+
+/* Các dropdown button (Danh mục, Nguồn tiền, Thời gian): đồng bộ nền tối #0B0F19, viền mảnh, chữ xanh xám dịu */
+html.dark button[class*="bg-[#f8faf8]"],
+html.dark button[class*="bg-[#F8FAFC]"],
+html.dark button[class*="bg-[#eef7f2]"] {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+  color: #94A3B8 !important;
+}
+
+/* Đảm bảo toàn bộ chữ span bên trong cả 3 nút đều có màu #94A3B8 đồng bộ */
+html.dark button[class*="bg-[#f8faf8]"] span,
+html.dark button[class*="bg-[#F8FAFC]"] span,
+html.dark button[class*="bg-[#eef7f2]"] span {
+  color: #94A3B8 !important;
+}
+
+html.dark button[class*="bg-[#f8faf8]"]:hover,
+html.dark button[class*="bg-[#F8FAFC]"]:hover,
+html.dark button[class*="bg-[#eef7f2]"]:hover {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+html.dark button[class*="bg-[#f8faf8]"]:hover span,
+html.dark button[class*="bg-[#F8FAFC]"]:hover span,
+html.dark button[class*="bg-[#eef7f2]"]:hover span {
+  color: #F8FAFC !important;
+}
+
+/* Icon (grid, credit-card, calendar) trong cả 3 nút: đồng bộ màu xanh ngọc dịu mát */
+html.dark button[class*="bg-[#f8faf8]"] svg,
+html.dark button[class*="bg-[#F8FAFC]"] svg,
+html.dark button[class*="bg-[#eef7f2]"] svg,
+html.dark button[class*="bg-[#f8faf8]"] .text-\[\#07543f\],
+html.dark button[class*="bg-[#F8FAFC]"] .text-\[\#007F53\],
+html.dark button[class*="bg-[#eef7f2]"] .text-\[\#07543f\] {
+  color: #34d399 !important;
+}
+
+/* Mũi tên chevron xuống ở cuối cả 3 nút */
+html.dark button[class*="bg-[#f8faf8]"] > svg:last-child,
+html.dark button[class*="bg-[#F8FAFC]"] > svg:last-child,
+html.dark button[class*="bg-[#eef7f2]"] > svg:last-child {
+  color: #64748b !important;
+}
+
+/* Dropdown Menu thả xuống */
+html.dark .absolute.rounded-xl.border.bg-white {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6) !important;
+}
+
+html.dark .absolute.rounded-xl.border.bg-white button {
+  color: #94A3B8 !important;
+}
+
+html.dark .absolute.rounded-xl.border.bg-white button:hover {
+  background-color: #1F2937 !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .absolute.rounded-xl.border.bg-white button.bg-emerald-50 {
+  background-color: #0f3028 !important;
+  color: #34d399 !important;
+}
+
+html.dark .absolute.rounded-xl.border.bg-white .border-t {
+  border-top-color: #1F2937 !important;
+}
+
+/* 2 nút hành động: Danh mục thu chi & Xuất báo cáo (Màu xanh ngọc tươi rõ màu, có chiều sâu, chữ rõ nét) */
+html.dark button.bg-\[\#07543f\] {
+  background: linear-gradient(135deg, #0c6a50 0%, #064b38 100%) !important;
+  color: #f1f8f5 !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  box-shadow: 0 4px 12px rgba(6, 75, 56, 0.4) !important;
+}
+
+html.dark button.bg-\[\#07543f\]:hover {
+  background: linear-gradient(135deg, #108564 0%, #095c46 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(16, 185, 129, 0.5) !important;
+}
+
+/* Tab button active (Tất cả, Khoản chi...): Xanh ngọc nổi bật sắc nét */
+html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] button.bg-\[\#07543f\] {
+  background: linear-gradient(135deg, #0c6a50 0%, #064b38 100%) !important;
+  color: #f1f8f5 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 2px 8px rgba(6, 75, 56, 0.45) !important;
+}
+
+/* 3. Bảng Giao Dịch (Cash Flow Table) */
+html.dark .cashflow-table-container {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+
+/* [WIP] Style tam thoi cho giao dien desktop */
+.temp-dev-container {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
