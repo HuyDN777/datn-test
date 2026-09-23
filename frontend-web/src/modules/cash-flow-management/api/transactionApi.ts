@@ -54,12 +54,6 @@ export interface TransactionSummaryData {
   transactionCount: number;
 }
 
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 export interface TransactionListResponse {
   transactions: TransactionItem[];
   summary: TransactionSummaryData;
@@ -120,10 +114,75 @@ export interface UpdateTransactionPayload {
   transactionDate?: string;
   transactionTime?: string;
   categoryId?: string;
+  accountId?: string;
+  toAccountId?: string;
+  version?: number;
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+export const transactionApi = {
+  // Lấy danh sách giao dịch thực tế
+  getTransactions: async (params?: TransactionFilterParams): Promise<TransactionListResponse> => {
+    return fetchWithCache(
+      `transactions:list:${stableSerializeParams(params as Record<string, unknown>)}`,
+      async () => {
+        const res = await api.get<TransactionListResponse>('/transactions', { params });
+        return res.data;
+      },
+      { freshTimeMs: 12_000, staleTimeMs: 45_000 }
+    );
+  },
+
+  // Tạo giao dịch mới
+  createTransaction: async (payload: CreateTransactionPayload): Promise<TransactionItem> => {
+    const res = await api.post<TransactionItem>('/transactions', payload);
+    invalidateQueryCache(['transactions:', 'accounts:', 'budgets:', 'reports:']);
+    return res.data;
+  },
+
+  // Cập nhật giao dịch
+  updateTransaction: async (id: string, payload: UpdateTransactionPayload): Promise<TransactionItem> => {
+    const res = await api.put<TransactionItem>(`/transactions/${id}`, payload);
+    invalidateQueryCache(['transactions:', 'accounts:', 'budgets:', 'reports:']);
+    return res.data;
+  },
+
+  // Xóa giao dịch
+  deleteTransaction: async (id: string, version?: number): Promise<void> => {
+    await api.delete(`/transactions/${id}`, { params: { version } });
+    invalidateQueryCache(['transactions:', 'accounts:', 'budgets:', 'reports:']);
+  },
+
+  // Lấy danh sách danh mục thu chi
+  getCategories: async (kind?: 'INCOME' | 'EXPENSE'): Promise<CategoryItem[]> => {
+    return fetchWithCache(
+      `categories:list:${kind || 'ALL'}`,
+      async () => {
+        const res = await api.get<{ success: boolean; data: { categories: CategoryItem[] } }>('/categories', {
+          params: { kind, includeSystem: true }
+        });
+        return res.data?.data?.categories || [];
+      },
+      { freshTimeMs: 120_000, staleTimeMs: 300_000 }
+    );
+  },
+
+  // Tạo danh mục mới
+  createCategory: async (payload: { name: string; kind: 'INCOME' | 'EXPENSE'; icon?: string; color?: string; parentId?: string }): Promise<CategoryItem> => {
+    const res = await api.post<{ success: boolean; data: CategoryItem }>('/categories', payload);
+    invalidateQueryCache('categories:');
+    return res.data?.data;
+  },
+
+  // Xóa danh mục
+  deleteCategory: async (id: string): Promise<void> => {
+    await api.delete(`/categories/${id}`);
+    invalidateQueryCache('categories:');
+  },
+
+  // Tải lên tệp/ảnh hóa đơn đính kèm cho giao dịch
+  uploadAttachment: async (id: string, file: File): Promise<TransactionItem> => {
+    const response = await postMedia<TransactionItem>(`/transactions/${id}/attachments`, file, 'attachment');
+    invalidateQueryCache('transactions:');
+    return response;
+  }
 };

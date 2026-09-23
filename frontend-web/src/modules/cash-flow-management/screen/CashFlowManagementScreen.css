@@ -390,10 +390,244 @@ html.dark .inline-flex.rounded-xl.bg-\[\#f0f5f2\] button.bg-\[\#07543f\] {
 html.dark .cashflow-table-container {
   background-color: #0B0F19 !important;
   border-color: #1F2937 !important;
-
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.4) !important;
 }
+
+html.dark .cashflow-table thead {
+  background-color: #0B0F19 !important;
+  border-bottom-color: #1F2937 !important;
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-table tbody {
+  background-color: #0B0F19 !important;
+}
+
+html.dark .cashflow-table tbody.divide-y > * + * {
+  border-top-color: #1F2937 !important;
+}
+
+html.dark .cashflow-table tr {
+  background-color: transparent !important;
+  transition: background-color 0.15s ease;
+}
+
+html.dark .cashflow-table tr:hover,
+html.dark .cashflow-table tr:hover td {
+  background-color: #111827 !important;
+}
+
+html.dark .cashflow-table td .text-\[\#0f172a\] {
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-table tr:hover td .text-\[\#0f172a\] {
+  color: #F8FAFC !important;
+}
+
+html.dark .cashflow-table td .text-\[\#64748b\],
+html.dark .cashflow-table td .text-\[\#718579\],
+html.dark .cashflow-table td .text-\[\#94a3b8\] {
+  color: #64748B !important;
+}
+
+/* Icon Danh mục giao dịch (Cột 1): Nền tối có màu tương ứng, icon tươi sáng rõ ràng */
+.tx-category-icon-box {
+  background-color: var(--custom-icon-bg, #fee2e2);
+  color: var(--custom-icon-color, #dc2626);
+}
+
+html.dark .tx-category-icon-box {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+  color: #fb7185 !important;
+  border: 1px solid rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark .tx-category-icon-box.is-income {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #34d399 !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .tx-category-icon-box.is-transfer {
+  background-color: rgba(56, 189, 248, 0.15) !important;
+  color: #38bdf8 !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+
+/* Các badge phân loại */
+.tx-category-badge {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+html.dark .tx-category-badge {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+  border-color: rgba(244, 63, 94, 0.4) !important;
+  color: #fb7185 !important;
+}
+
+/* Biểu tượng Icon tài khoản/thẻ vuông trong bảng: Nền tối navy dịu, icon màu tươi rõ */
+html.dark .cashflow-table td span.bg-\[\#ecfdf5\] {
+  background-color: #08281e !important;
+  border-color: #11503c !important;
+  color: #10b981 !important;
+}
+
+html.dark .cashflow-table td span.bg-\[\#eff6ff\],
+html.dark .cashflow-table td span.bg-\[\#f0f9ff\] {
+  background-color: #082338 !important;
+  border-color: #0f466d !important;
+  color: #38bdf8 !important;
+}
+
+/* Các badge phân loại: Màu sắc tươi rõ, đậm đà, chữ dễ đọc không chói lóa */
+html.dark .cashflow-table .bg-\[\#dcfce7\] {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  color: #34d399 !important;
+}
+
+html.dark .cashflow-table .bg-\[\#e0f2fe\] {
+  background-color: rgba(56, 189, 248, 0.15) !important;
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  color: #38bdf8 !important;
+}
+
+/* Số tiền trong bảng */
+html.dark .cashflow-table .text-\[\#16a34a\] {
+  color: #10b981 !important;
+}
+
+html.dark .cashflow-table .text-\[\#0284c7\] {
+  color: #38bdf8 !important;
+}
+
+html.dark .cashflow-table .text-\[\#dc2626\] {
+  color: #f43f5e !important;
+}
+
+/* Footer phân trang cuối bảng: Xóa mảng trắng bg-[#fafcfb] */
+html.dark .cashflow-table-container footer,
+html.dark .cashflow-table-container .bg-\[\#fafcfb\] {
+  background-color: #0B0F19 !important;
+  border-top-color: #1F2937 !important;
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-table-container footer strong {
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-table-container footer button {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #94A3B8 !important;
+}
+
+html.dark .cashflow-table-container footer button:hover:not(:disabled) {
+  background-color: #1F2937 !important;
+  color: #F8FAFC !important;
+}
+
+/* 4. Modal / Drawer (Bao gồm Modal Chi tiết giao dịch & Modal Xóa) */
+html.dark .fixed.inset-0 .bg-white {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+/* Khung hiển thị số tiền giao dịch trên đầu Modal */
+html.dark .fixed.inset-0 .bg-\[\#fafcfa\] {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+html.dark .fixed.inset-0 .bg-\[\#fafcfa\] .bg-white {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+html.dark .fixed.inset-0 .bg-\[\#fafbfa\],
+html.dark .fixed.inset-0 .bg-\[\#f8faf8\] {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+/* Các nhãn tiêu đề và thông tin bên trong modal */
+html.dark .fixed.inset-0 .border-\[\#edf2ee\] {
+  border-color: #1F2937 !important;
+}
+
+html.dark .fixed.inset-0 .text-\[\#14261e\] {
+  color: #F8FAFC !important;
+}
+
+html.dark .fixed.inset-0 .text-\[\#718579\] {
+  color: #94A3B8 !important;
+}
+
+/* Khung Tài khoản đích nhận (khi là giao dịch Chuyển ví) */
+html.dark .fixed.inset-0 .bg-sky-50\/50,
+html.dark .fixed.inset-0 [class*="bg-sky-50"] {
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.15) 0%, rgba(14, 165, 233, 0.08) 100%) !important;
+  border: 1px solid rgba(56, 189, 248, 0.3) !important;
+}
+
+html.dark .fixed.inset-0 .text-sky-800 {
+  color: #7dd3fc !important;
+}
+
+html.dark .fixed.inset-0 .text-sky-900 {
+  color: #38bdf8 !important;
+  font-weight: 600 !important;
+}
+
+html.dark .fixed.inset-0 .text-sky-700 {
+  color: #bae6fd !important;
+}
+
+/* Nút Đóng trong modal chi tiết */
+html.dark .fixed.inset-0 button.bg-\[\#07543f\] {
+  background: linear-gradient(135deg, #0c6a50 0%, #064b38 100%) !important;
+  color: #f1f8f5 !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark .fixed.inset-0 input,
+html.dark .fixed.inset-0 select {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .fixed.inset-0 button.bg-white {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #94A3B8 !important;
+}
+
+/* Badge phân loại chi tiêu: Luôn hiển thị đỏ / hồng nổi bật ở cả giao diện sáng & tối */
+.cashflow-expense-badge {
+  background-color: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+}
+
+.cashflow-expense-badge span {
+  color: #dc2626 !important;
+}
+
+html.dark .cashflow-expense-badge {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  border-color: rgba(244, 63, 94, 0.45) !important;
+  color: #fb7185 !important;
+}
+
+html.dark .cashflow-expense-badge span {
+  color: #fb7185 !important;
+}
+
+
