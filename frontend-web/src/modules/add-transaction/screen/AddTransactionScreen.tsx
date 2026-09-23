@@ -392,12 +392,6 @@ export function AddTransactionScreen({ onCancel, onNotify, onOpenInvoiceScanner,
         if (!isCustomDateTime) {
           const now = new Date();
           finalDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
           finalTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
         }
 
@@ -819,10 +813,504 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                     <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-slate-200">
                       <span>Đến tài khoản (Đích)</span>
                       {toAccountObj && (
+                        <span className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                          Số dư: <strong className="text-[#007F53] dark:text-emerald-400">{formatAmount(toAccountObj.balance)} ₫</strong>
+                        </span>
+                      )}
+                    </label>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsToAccountPickerOpen((prev) => !prev)
+                        setIsAccountPickerOpen(false)
+                        setIsCategoryPickerOpen(false)
+                      }}
+                      className={`flex h-11 w-full items-center justify-between rounded-xl border bg-[#F8FAFC] dark:!bg-white/5 px-3.5 text-left transition ${isToAccountPickerOpen
+                          ? 'border-[#007F53] bg-white ring-2 ring-[#007F53]/20 dark:border-sky-500 dark:!bg-white/10 dark:ring-sky-500/20'
+                          : 'border-[#CBD5E1] hover:border-[#94A3B8] dark:border-white/10 dark:hover:border-white/20 dark:hover:!bg-white/10'
+                        }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {renderAccountLogo(
+                          toAccountObj,
+                          'size-8',
+                          'arrows',
+                          16,
+                          'bg-sky-50 text-sky-700 border border-sky-100 dark:bg-sky-950/60 dark:text-sky-400 dark:border-sky-800/40',
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[#0F172A] dark:text-slate-100">
+                            {toAccountObj?.name || 'Chọn ví nhận'}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            Số dư hiện tại: {formatAmount(toAccountObj?.balance || 0)} ₫
+                          </p>
+                        </div>
+                      </div>
+
+                      <FinanceIcon name="chevron-down" size={14} className={`text-gray-400 dark:text-slate-400 transition-transform ${isToAccountPickerOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {/* To Account Dropdown */}
+                    {isToAccountPickerOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-56 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-[#111827] p-1.5 shadow-2xl animate-fadeIn">
+                        {accounts.filter((a) => a.id !== selectedAccountId).map((acc) => {
+                          const isSelected = toAccountId === acc.id
+                          return (
+                            <button
+                              key={acc.id}
+                              type="button"
+                              onClick={() => {
+                                setToAccountId(acc.id)
+                                setIsToAccountPickerOpen(false)
+                              }}
+                              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${isSelected ? 'bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' : 'hover:bg-[#F1F5F9] text-[#0F172A] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
+                                }`}
+                            >
+                              <div className="flex items-center gap-2.5 truncate">
+                                {renderAccountLogo(
+                                  acc,
+                                  'size-7',
+                                  'wallet',
+                                  14,
+                                  'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400',
+                                )}
+                                <div className="truncate">
+                                  <p className="truncate text-xs font-bold">{acc.name}</p>
+                                  <p className="text-[10px] text-gray-500 dark:text-slate-400">{formatAmount(acc.balance)} ₫</p>
+                                </div>
+                              </div>
+                              {isSelected && <span className="font-bold text-sky-700 dark:text-sky-400 ml-2">✓</span>}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* Category Picker */
+                  <div className="relative" ref={categoryPickerRef}>
+                    <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#0F172A] dark:text-slate-200">
+                      <span>Phân loại danh mục</span>
+                      <span className="text-[11px] text-[#64748B] dark:text-slate-400">{filteredCategories.length} danh mục</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCategoryPickerOpen((prev) => !prev)
+                        setIsAccountPickerOpen(false)
+                        setIsToAccountPickerOpen(false)
+                      }}
+                      className={`flex h-11 w-full items-center justify-between rounded-xl border bg-[#F8FAFC] dark:!bg-white/5 px-3.5 text-left transition ${isCategoryPickerOpen
+                          ? 'border-[#007F53] bg-white ring-2 ring-[#007F53]/20 dark:border-emerald-500 dark:!bg-white/10 dark:ring-emerald-500/20'
+                          : 'border-[#CBD5E1] hover:border-[#94A3B8] dark:border-white/10 dark:hover:border-white/20 dark:hover:!bg-white/10'
+                        }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`grid size-8 shrink-0 place-items-center rounded-lg ${type === 'INCOME' ? '' : '!text-[#f43f5e]'}`}
+                          style={{
+                            backgroundColor: type === 'INCOME'
+                              ? (selectedCategoryObj?.color ? `${selectedCategoryObj.color}15` : 'rgba(16, 185, 129, 0.15)')
+                              : 'rgba(244, 63, 94, 0.15)',
+                            color: type === 'INCOME'
+                              ? (selectedCategoryObj?.color || '#10b981')
+                              : '#f43f5e',
+                          }}
+                        >
+                          {renderCategoryIcon(
+                            selectedCategoryObj?.icon,
+                            type,
+                            16,
+                            selectedCategoryObj?.name,
+                            type === 'INCOME' ? (selectedCategoryObj?.color || '#10b981') : '#f43f5e',
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[#0F172A] dark:text-slate-100">
+                            {selectedCategoryObj?.name || 'Chọn danh mục'}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            {type === 'EXPENSE' ? 'Danh mục chi tiêu' : 'Danh mục thu nhập'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <FinanceIcon name="chevron-down" size={14} className={`text-gray-400 dark:text-slate-400 transition-transform ${isCategoryPickerOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {/* Category Dropdown Grid */}
+                    {isCategoryPickerOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-[#111827] p-2 shadow-2xl animate-fadeIn">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {filteredCategories.map((cat) => {
+                            const isSelected = selectedCategoryId === cat.id
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCategoryId(cat.id)
+                                  setIsCategoryPickerOpen(false)
+                                }}
+                                className={`flex items-center gap-2 rounded-xl p-2 text-left transition border ${isSelected
+                                    ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:border-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 font-bold'
+                                    : 'border-transparent hover:bg-[#F1F5F9] text-[#0F172A] dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
+                                  }`}
+                              >
+                                <span
+                                  className={`grid size-7 place-items-center rounded-lg text-sm shrink-0 ${cat.kind === 'INCOME' ? '' : '!text-[#f43f5e]'}`}
+                                  style={{
+                                    backgroundColor: cat.kind === 'INCOME'
+                                      ? (cat.color ? `${cat.color}15` : 'rgba(16, 185, 129, 0.15)')
+                                      : 'rgba(244, 63, 94, 0.15)',
+                                    color: cat.kind === 'INCOME'
+                                      ? (cat.color || '#10b981')
+                                      : '#f43f5e',
+                                  }}
+                                >
+                                  {renderCategoryIcon(
+                                    cat.icon,
+                                    cat.kind,
+                                    14,
+                                    cat.name,
+                                    cat.kind === 'INCOME' ? (cat.color || '#10b981') : '#f43f5e',
+                                  )}
+                                </span>
+                                <span className="truncate text-xs">{cat.name}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Row 2: Date & Time Section with Modern Toggle Switch */}
+              <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/5 p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FinanceIcon name="calendar" size={15} className="text-[#007F53] dark:text-emerald-400" />
+                    <div>
+                      <span className="text-xs font-bold text-[#0F172A] dark:text-slate-100 block">
+                        Tự động ghi nhận theo thời gian hiện tại
+                      </span>
+                      <span className="text-[11px] text-[#64748B] dark:text-slate-400 block">
+                        {isCustomDateTime
+                          ? 'Đang bật tùy chỉnh ngày & giờ cho giao dịch trong quá khứ'
+                          : `Tự động lấy chính xác lúc bấm "Lưu" (hôm nay ~${time})`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-slate-400 hidden sm:inline">
+                      {isCustomDateTime ? 'Chỉnh thủ công' : 'Tự động'}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isCustomDateTime}
+                      onClick={() => {
+                        const nextVal = !isCustomDateTime
+                        setIsCustomDateTime(nextVal)
+                        if (!nextVal) {
+                          const now = new Date()
+                          setDate(now.toISOString().split('T')[0])
+                          setTime(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`)
+                        }
+                      }}
+                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                        isCustomDateTime ? 'bg-[#007F53] dark:bg-emerald-600' : 'bg-[#CBD5E1] dark:bg-slate-700'
+                      }`}
+                      title={isCustomDateTime ? 'Tắt tùy chỉnh để tự động lấy giờ hiện tại' : 'Gạt để chỉnh ngày và giờ cho giao dịch quá khứ'}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                          isCustomDateTime ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {isCustomDateTime && (
+                  <div className="grid gap-3 pt-2.5 border-t border-[#E2E8F0] dark:border-white/10 sm:grid-cols-2 animate-fadeIn">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A] dark:text-slate-200">
+                        Ngày giao dịch
+                      </label>
+                      <DatePicker
+                        value={date}
+                        onChange={(newDate) => setDate(newDate)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-[#0F172A] dark:text-slate-200">
+                        Thời gian thực hiện
+                      </label>
+                      <input
+                        type="time"
+                        value={time}
+                        onChange={(e) => setTime(e.target.value)}
+                        className="h-10 w-full rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 text-xs font-medium text-[#0F172A] dark:text-slate-100 outline-none focus:border-[#007F53] focus:ring-1 focus:ring-[#007F53] transition"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Row 3: Description Note */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#0F172A] dark:text-slate-200">
+                  Ghi chú / Diễn giải
+                </label>
+                <input
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Ví dụ: Ăn trưa bún bò, Đổ xăng xe máy, Tiền thưởng dự án..."
+                  className="h-10 w-full rounded-xl border border-[#CBD5E1] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/80 px-3.5 text-xs text-[#0F172A] dark:text-slate-100 outline-none placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:border-[#007F53] focus:bg-white dark:focus:bg-slate-800 focus:ring-1 focus:ring-[#007F53] transition"
+                />
+              </div>
+
+              {/* Row 4: Recurring Monthly Switch & Receipt Attachment */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[#E2E8F0] dark:border-white/10 bg-[#F8FAFC] dark:bg-white/5 px-3.5 py-2">
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="text-[#64748B] dark:text-slate-400">Lặp lại giao dịch hàng tháng:</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={recurring}
+                    onClick={() => setRecurring(!recurring)}
+                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${recurring ? 'bg-[#007F53] dark:bg-emerald-600' : 'bg-[#CBD5E1] dark:bg-slate-700'
+                      }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none inline-block size-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${recurring ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,application/pdf"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  {fileName ? (
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-[#007F53] dark:text-emerald-300 shadow-2xs">
+                      <FinanceIcon name="receipt" size={14} className="text-[#007F53] dark:text-emerald-400" />
+                      <span className="max-w-[170px] truncate" title={fileName}>{fileName}</span>
+                      <button
+                        type="button"
+                        disabled={pendingReceipt !== null || submitting}
+                        onClick={() => {
+                          setSelectedFile(null);
+                          setFileName('');
+                          if (fileRef.current) fileRef.current.value = '';
+                        }}
+                        className="ml-1 text-xs text-rose-500 hover:text-rose-700 font-bold"
+                        title="Gỡ ảnh đính kèm"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-[#007F53] dark:text-emerald-400 shadow-2xs hover:bg-[#E6F4EA] dark:hover:bg-slate-700 hover:border-[#007F53] active:scale-95 transition"
+                    >
+                      <FinanceIcon name="receipt" size={14} />
+                      <span>+ Đính kèm ảnh hóa đơn</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Error Notice */}
+              {error && (
+                <div className="rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700 border border-rose-200 animate-fadeIn">
+                  ⚠️ {error}
+                </div>
+              )}
+            </div>
+
+            {/* Footer Action Buttons: Pinned cleanly at bottom */}
+            <div className="flex flex-col-reverse justify-end gap-2.5 border-t border-[#E2E8F0] dark:border-[#1e293b] bg-[#F8FAFC] dark:bg-[#0f172a] p-3 sm:p-4 sm:flex-row shrink-0">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={onCancel}
+                className="h-10 rounded-xl bg-gray-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 px-6 text-xs font-bold text-gray-700 hover:bg-gray-200 transition"
+              >
+                {pendingReceipt ? 'Đóng' : 'Hủy'}
+              </button>
+              <button
+                type="button"
+                disabled={submitting || pendingReceipt !== null}
+                onClick={() => handleSaveTransaction(true)}
+                className="h-10 rounded-xl bg-[#E6F4EA] dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 dark:border dark:border-emerald-800/50 px-6 text-xs font-bold text-[#007F53] hover:bg-[#D1FAE5] transition"
+              >
+                Lưu &amp; Tiếp tục thêm
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#007F53] hover:bg-[#009663] px-8 text-xs font-bold text-white shadow-md transition disabled:opacity-50"
+              >
+                <FinanceIcon name="plus" size={15} />
+                <span>{pendingReceipt
+                  ? (submitting ? 'Đang tải ảnh...' : 'Thử tải lại ảnh')
+                  : (submitting ? 'Đang lưu vào ví...' : 'Lưu giao dịch ngay')}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* RIGHT COLUMN: 2 Cards (chiếm tỷ lệ cân đối 33% - 42%) */}
+        <div className="lg:col-span-5 xl:col-span-5 2xl:col-span-4 flex flex-col h-full gap-4 min-h-0">
+          {/* Card 1: Số tiền còn lại / Dự tính số dư */}
+          <div className="flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm dark:border-white/5 dark:bg-[#111827] shrink-0">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-white/5">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-8 place-items-center rounded-xl bg-[#E6F4EA] text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-400 font-bold">
+                  <FinanceIcon name="trend" size={16} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">Dự tính số dư sau khi lưu</h3>
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">{selectedGroupFund ? `Quỹ chung: ${selectedGroupFund.name}` : `Tài khoản: ${selectedAccountObj?.name || 'Chưa chọn'}`}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#64748B] dark:text-slate-400">Số dư hiện tại:</span>
+                <strong className="text-[#0F172A] dark:text-slate-100 font-bold">
+                  {formatAmount(selectedSourceBalance)} ₫
+                </strong>
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#64748B] dark:text-slate-400">
+                  {type === 'INCOME' ? 'Số tiền nhận:' : type === 'TRANSFER' ? 'Số tiền chuyển đi:' : 'Số tiền muốn chi:'}
+                </span>
+                <strong className={type === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'}>
+                  {type === 'INCOME' ? '+' : '-'}{formatAmount(numericAmount)} ₫
+                </strong>
+              </div>
+
+              <div className="my-1 border-t border-dashed border-[#CBD5E1] dark:border-slate-800" />
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#0F172A] dark:text-slate-100">Số dư còn lại dự kiến:</span>
+                <span className={`text-base font-bold ${projectedBalance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[#007F53] dark:text-emerald-400'}`}>
+                  {formatAmount(Math.max(0, projectedBalance))} ₫
+                </span>
+              </div>
+
+              {projectedBalance < 0 && (
+                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 p-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                  ⚠️ Cảnh báo: Số tiền trong {selectedGroupFund ? `quỹ chung “${selectedGroupFund.name}”` : 'ví'} không đủ ({formatAmount(Math.abs(projectedBalance))} ₫).
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Bảng giao dịch gần đây fills the rest */}
+          <div className="flex flex-1 flex-col rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm dark:border-white/5 dark:bg-[#111827] overflow-hidden min-h-0">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-white/5 shrink-0">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">Giao dịch gần đây</h3>
+                <p className="text-[11px] text-[#64748B] dark:text-slate-400">Lịch sử ghi chép thu chi mới nhất</p>
+              </div>
+              <button
+                type="button"
+                onClick={onCancel}
+                className="text-xs font-bold text-[#007F53] hover:underline dark:text-emerald-400"
+              >
+                Xem tất cả →
+              </button>
+            </div>
+
+            <div className="mt-2 flex flex-1 flex-col divide-y divide-[#E2E8F0] dark:divide-white/5 overflow-y-auto pr-1">
+              {recentTransactions.length === 0 ? (
+                <div className="grid h-full place-items-center text-center text-xs text-[#64748B] dark:text-slate-400">
+                  Chưa có giao dịch nào được ghi nhận gần đây.
+                </div>
+              ) : (
+                recentTransactions.slice(0, 5).map((tx) => {
+                  const isInc = tx.transactionType === 'INCOME'
+                  const isTrf = tx.transactionType === 'TRANSFER'
+                  return (
+                    <div key={tx.id} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="grid size-8 shrink-0 place-items-center rounded-xl border text-xs"
+                          style={{
+                            backgroundColor: isInc
+                              ? (tx.category?.color ? `${tx.category.color}15` : 'rgba(16, 185, 129, 0.15)')
+                              : isTrf
+                              ? '#eff6ff'
+                              : 'rgba(244, 63, 94, 0.15)',
+                            borderColor: isInc
+                              ? (tx.category?.color ? `${tx.category.color}30` : '#a7f3d0')
+                              : isTrf
+                              ? '#bfdbfe'
+                              : 'rgba(244, 63, 94, 0.3)',
+                            color: isInc
+                              ? (tx.category?.color || '#15803d')
+                              : isTrf
+                              ? '#2563eb'
+                              : '#f43f5e'
+                          }}
+                        >
+                          {renderCategoryIcon(
+                            tx.category?.icon,
+                            tx.transactionType,
+                            15,
+                            tx.category?.name,
+                            isInc ? (tx.category?.color || '#15803d') : isTrf ? '#2563eb' : '#f43f5e',
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[#0F172A] dark:text-slate-200">
+                            {tx.description || tx.category?.name || 'Giao dịch'}
+                          </p>
+                          <p className="text-[11px] text-[#64748B] dark:text-slate-400 truncate">
+                            {tx.accountName || 'Ví chính'} {tx.category?.name ? `· ${tx.category.name}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className={`text-xs font-bold ${isInc ? 'text-emerald-600 dark:text-emerald-400' : isTrf ? 'text-blue-600 dark:text-blue-400' : 'text-rose-600 dark:text-rose-400'
+                          }`}>
+                          {isInc ? '+' : isTrf ? '' : '-'}{formatAmount(tx.amount)} ₫
+                        </span>
+                        <p className="text-[10px] text-gray-400 dark:text-slate-500">
+                          {formatDate(tx.transactionDate)}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}
