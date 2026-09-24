@@ -75,12 +75,6 @@ export const accountApi = {
 
   /**
    * Lấy tổng kết tài sản (/api/v1/accounts/summary)
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
    */
   async getSummary(): Promise<AccountSummaryResponse | null> {
     const token = authStorage.getToken();
@@ -164,10 +158,102 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
       creditLimit?: number;
       billingCycleDay?: number;
       paymentDueDay?: number;
+      version?: number;
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    const token = authStorage.getToken();
+    try {
+      const res = await fetch(`${API_BASE_URL}/accounts/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: json?.message || 'Không thể cập nhật tài khoản.',
+        };
+      }
+      invalidateMobileQueryCache(['accounts:', 'dashboard:']);
+      return { success: true, data: json?.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Lỗi mạng hoặc không thể kết nối máy chủ.' };
+    }
+  },
+
+  /**
+   * Điều chỉnh số dư ví (POST /api/v1/accounts/:id/adjust-balance)
+   */
+  async adjustBalance(
+    id: string,
+    payload: {
+      newBalance: number;
+      adjustmentDate?: string;
+      reason?: string;
+      createAdjustmentTransaction?: boolean;
+    }
+  ): Promise<{ success: boolean; data?: any; message?: string }> {
+    const token = authStorage.getToken();
+    try {
+      const res = await fetch(`${API_BASE_URL}/accounts/${id}/adjust-balance`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          adjustmentDate: new Date().toISOString().split('T')[0],
+          reason: 'Cập nhật số dư từ ứng dụng',
+          createAdjustmentTransaction: false,
+          ...payload,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: json?.message || 'Không thể điều chỉnh số dư.',
+        };
+      }
+      invalidateMobileQueryCache(['accounts:', 'dashboard:', 'transactions:', 'reports:']);
+      return { success: true, data: json?.data };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Lỗi mạng hoặc không thể kết nối máy chủ.' };
+    }
+  },
+
+  /**
+   * Xóa ví / tài khoản (DELETE /api/v1/accounts/:id?version=...)
+   */
+  async deleteAccount(id: string, version: number = 0): Promise<{ success: boolean; message?: string }> {
+    const token = authStorage.getToken();
+    try {
+      const res = await fetch(`${API_BASE_URL}/accounts/${id}?version=${version}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: json?.message || 'Không thể xóa tài khoản.',
+        };
+      }
+      invalidateMobileQueryCache(['accounts:', 'dashboard:', 'transactions:', 'reports:']);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Lỗi mạng.' };
+    }
+  },
 };
+
