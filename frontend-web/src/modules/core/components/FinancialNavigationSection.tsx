@@ -28,12 +28,6 @@ type Props = {
 }
 
 export function FinancialNavigationSection({ active, onNavigate, isOpen, onClose, isCollapsed, isChildAccount = false }: Props) {
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   const navigate = (item: (typeof navigation)[number]) => {
     onNavigate(item.label)
     if (onClose) onClose()
@@ -67,10 +61,43 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     <aside className={`sidebar fixed inset-y-0 left-0 z-50 flex flex-col transition-all duration-300 ${isOpen ? 'mobile-open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
       {/* Sidebar header logo & brand */}
       <div className="flex items-center justify-between">
+        <a className="brand flex-1" href="#overview" aria-label="Finora, tổng quan" onClick={() => onClose && onClose()}>
+          <span className="brand-mark overflow-hidden p-0 shrink-0">
+            <img src={logoImg} alt="Finora Logo" className="size-full rounded-full object-contain" />
+          </span>
+          <span className="brand-text"><strong>Finora</strong><small>INTELLIGENCE</small></span>
+        </a>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+        {/* Nút đóng trên Mobile */}
+        {onClose && (
+          <button
+            type="button"
+            className="sidebar-close-btn md:hidden"
+            onClick={onClose}
+            aria-label="Đóng menu"
+          >
+            <FinanceIcon name="close" size={20} />
+          </button>
+        )}
+      </div>
+      <p className="nav-caption">KHÔNG GIAN TÀI CHÍNH</p>
+      <nav className="nav-list" aria-label="Điều hướng tài chính">
+        {menuItems.map((item) => (
+          <button 
+            key={item.label} 
+            type="button" 
+            title={item.label}
+            className={`nav-item ${active === item.label ? 'active' : ''}`} 
+            aria-current={active === item.label ? 'page' : undefined} 
+            onClick={() => navigate(item)}
+            onMouseEnter={() => prefetchRouteByLabel(item.label)}
+            onFocus={() => prefetchRouteByLabel(item.label)}
+          >
+            <FinanceIcon name={item.icon} size={20} className="shrink-0" />
+            <span className="nav-item-label truncate">{item.label}</span>
+          </button>
+        ))}
+      </nav>
+    </aside>
+  </>
+}

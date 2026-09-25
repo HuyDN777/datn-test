@@ -119,12 +119,6 @@ export default function AppScreen() {
       ? prefetchCoreRoutesOnIdle(getStoredUser()?.systemRole === 'ADMIN')
       : () => {}
     
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     // Listen to custom auth events and storage events
     window.addEventListener('storage', checkAuth)
     window.addEventListener('auth:logout', checkAuth)
@@ -254,10 +248,157 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     '/schedules': 'Lịch tài chính',
     '/reminders': 'Lịch tài chính',
     '/debts': 'Quản lý Nợ',
+    '/groups': isChildAccount ? 'Gia đình của em' : 'Chi tiêu Nhóm',
+    '/reports': 'Báo cáo & Thống kê',
+    '/ai-assistant': 'AI Thông minh',
+    '/forecast': 'Dự báo tài chính',
+    '/analysis': 'Phân tích hành vi chi tiêu',
+    '/wallets': 'Quản lý Ví',
+    '/accounts': 'Quản lý Ví',
+    '/feedback': '',
+    '/profile': '',
+    '/notifications': '',
+    '/pricing': '',
+  }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+  const activeSection = pathToSection[location.pathname] !== undefined 
+    ? pathToSection[location.pathname] 
+    : 'Tổng quan'
+
+  return (
+    <div className="dashboard-layout">
+      <FinancialNavigationSection 
+        active={activeSection} 
+        isOpen={isMobileNavOpen}
+        onClose={() => setIsMobileNavOpen(false)}
+        isCollapsed={isSidebarCollapsed}
+        isChildAccount={isChildAccount}
+        onNavigate={(section) => {
+          const routes: Record<string, string> = {
+            'Ví của em': '/child-wallet',
+            '__CHILD_WALLET__': '/child-wallet',
+            'Nhiệm vụ nhận thưởng': '/child-chores',
+            'Xin tiền bố mẹ': '/child-requests',
+            'Tổng quan': '/dashboard',
+            'Thêm giao dịch': '/add-transaction',
+            'Quản lý Ví': '/wallets',
+            'Quản lý Thu & Chi': '/transactions',
+            'Quản lý Ngân sách': '/budget',
+            'Mục tiêu & Tiết kiệm': '/goals',
+            'Lịch tài chính': '/schedules',
+            'Quản lý Nợ': '/debts',
+            'Chi tiêu Nhóm': '/groups',
+            'Gia đình của em': '/groups',
+            'Báo cáo & Thống kê': '/reports',
+            'AI Thông minh': '/ai-assistant',
+            'Dự báo tài chính': '/forecast',
+            'Phân tích hành vi chi tiêu': '/analysis',
+            'Phản hồi & Trợ giúp': '/feedback',
+          }
+          if (routes[section]) {
+            navigate(routes[section])
+          }
+        }} 
+      />
+      
+      <div className={`main-shell ${isSidebarCollapsed ? 'sidebar-collapsed' : ''} ${['/ai-assistant', '/groups', '/debts', '/budget', '/goals'].includes(location.pathname) ? 'viewport-locked' : ''}`}>
+        <DashboardHeaderSection 
+          onNotify={setNotice} 
+          onOpenProfile={() => navigate('/profile')}
+          onOpenChangePassword={() => setIsPasswordModalOpen(true)}
+          onOpenFeedback={() => navigate('/feedback')}
+          onLogout={handleLogout}
+          walletCount={walletCount}
+          onToggleSidebar={handleToggleSidebar}
+          isSidebarCollapsed={isSidebarCollapsed}
+        />
+        
+        <Suspense fallback={<RouteSuspenseFallback />}>
+        <Routes>
+          {isChildAccount && !childAllowedRoutes.has(location.pathname) && <Route path="*" element={<Navigate to="/dashboard" replace />} />}
+          <Route path="/" element={<DashboardScreen onNotify={setNotice} onAddTransaction={() => navigate('/add-transaction')} />} />
+          <Route path="/dashboard" element={<DashboardScreen onNotify={setNotice} onAddTransaction={() => navigate('/add-transaction')} />} />
+          {isChildAccount && <Route path="/child-wallet" element={<ChildWalletScreen onNotify={setNotice} />} />}
+          {isChildAccount && <Route path="/child-chores" element={<ChildChoresScreen onNotify={setNotice} />} />}
+          {isChildAccount && <Route path="/child-requests" element={<ChildMoneyRequestsScreen onNotify={setNotice} />} />}
+          <Route path="/profile" element={<ProfileScreen onLogout={handleLogout} />} />
+          <Route path="/notifications" element={<NotificationScreen onNotify={setNotice} />} />
+          <Route path="/feedback" element={<UserFeedbackScreen onNotify={setNotice} />} />
+          <Route path="/pricing" element={<PricingScreen onNotify={setNotice} />} />
+          <Route path="/privacy" element={<PrivacyPolicyScreen />} />
+          <Route path="/terms" element={<TermsOfServiceScreen />} />
+          <Route path="/add-transaction" element={<AddTransactionScreen onCancel={() => navigate(-1)} onNotify={setNotice} onOpenInvoiceScanner={() => navigate('/scan-invoice')} onCreateWallet={() => navigate('/wallets')} />} />
+          <Route path="/scan-invoice" element={<InvoiceOcrScreen onCancel={() => navigate(-1)} onNotify={setNotice} />} />
+          <Route path="/transactions" element={<CashFlowManagementScreen onNotify={setNotice} onAddTransaction={() => navigate('/add-transaction')} />} />
+          {!isChildAccount && <Route path="/budget" element={<BudgetManagementScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/budgets" element={<Navigate to="/budget" replace />} />}
+          <Route path="/goals" element={<GoalsManagementScreen onNotify={setNotice} />} />
+          {!isChildAccount && <Route path="/schedules" element={<FinancialRemindersScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/reminders" element={<FinancialRemindersScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/debts" element={<DebtManagementScreen onNotify={setNotice} />} />}
+          <Route path="/groups" element={<GroupManagementScreen onNotify={setNotice} />} />
+          <Route path="/reports" element={<FinancialReportsDashboardScreen onNotify={setNotice} />} />
+          <Route path="/ai-assistant" element={<AIAssistantScreen onNotify={setNotice} />} />
+          {!isChildAccount && <Route path="/forecast" element={<FinancialForecastScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/analysis" element={<SpendingAnalysisScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/wallets" element={<AccountManagementScreen onNotify={setNotice} onAccountsChange={setWalletCount} />} />}
+          {!isChildAccount && <Route path="/accounts" element={<AccountManagementScreen onNotify={setNotice} onAccountsChange={setWalletCount} />} />}
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+        </Suspense>
+      </div>
+
+      {/* Floating Action Buttons */}
+      {location.pathname !== '/scan-invoice' && location.pathname !== '/ai-assistant' && (
+        <FloatingActions 
+          onAddTransaction={() => navigate('/add-transaction')}
+          onOpenInvoiceScanner={() => navigate('/scan-invoice')}
+          onOpenAIAssistant={() => navigate('/ai-assistant')}
+          isChildAccount={isChildAccount}
+        />
+      )}
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal 
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        onSuccess={(msg) => setNotice(msg)}
+      />
+
+      {/* Hoàn thiện hồ sơ khi đăng ký mới bằng Google */}
+      <CompleteProfileModalWeb
+        isOpen={showCompleteProfile}
+        onSuccess={() => {
+          setShowCompleteProfile(false)
+          setTimeout(() => {
+            checkOnboardingStatus()
+          }, 300)
+        }}
+        onSkip={() => {
+          setShowCompleteProfile(false)
+          setTimeout(() => {
+            checkOnboardingStatus()
+          }, 300)
+        }}
+      />
+
+      {/* Onboarding Setup Walkthrough 7 bước chuẩn Finora */}
+      <FinoraOnboardingWalkthroughWeb
+        isOpen={showOnboardingWizard}
+        userName={storedUser?.fullName}
+        onClose={() => {
+          setShowOnboardingWizard(false)
+          // Kích hoạt cập nhật lại số lượng ví trên thanh header / dashboard
+          accountApi.getAccounts().then((accs) => {
+            setWalletCount(accs.length)
+            if (storedUser?.id && accs.length > 0) {
+              localStorage.setItem(`finora_onboarding_done_${storedUser.id}`, 'true')
+            }
+          })
+        }}
+      />
+      
+      {notice && <div className="toast" role="status"><span className="toast-check">✓</span>{notice}<button type="button" aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button></div>}
+    </div>
+  )
+}
