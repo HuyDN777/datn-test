@@ -249,12 +249,6 @@ export const POPULAR_BANKS_AND_WALLETS: BankOrWalletPreset[] = [
     "brandColor": "#d62027",
     "bgColor": "#fdf1f2",
     "textColor": "#d62027",
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     "logoUrl": "https://cdn.vietqr.io/img/MSB.png"
   },
   {
@@ -523,10 +517,322 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     "shortName": "BNP HN",
     "kind": "BANK",
     "brandColor": "#004c8c",
+    "bgColor": "#ebf4fb",
+    "textColor": "#004c8c",
+    "logoUrl": "https://cdn.vietqr.io/img/BNP.png"
+  },
+  {
+    "code": "BIDC",
+    "name": "Ngân hàng Đầu Tư Và Phát Triển Campuchia - Chi nhánh Hà Nội",
+    "shortName": "BIDC",
+    "kind": "BANK",
+    "brandColor": "#0066b3",
+    "bgColor": "#ebf5fc",
+    "textColor": "#0066b3",
+    "logoUrl": "https://cdn.vietqr.io/img/BIDC.png"
+  },
+  {
+    "code": "BNP HCM",
+    "name": "Ngân hàng BNP Paribas – Chi nhánh Thành phố Hồ Chí Minh",
+    "shortName": "BNP HCM",
+    "kind": "BANK",
+    "brandColor": "#00a850",
+    "bgColor": "#ebf9f2",
+    "textColor": "#008c43",
+    "logoUrl": "https://cdn.vietqr.io/img/BNP.png"
+  },
+  {
+    "code": "BOCHK",
+    "name": "Ngân hàng Bank of China (Hong Kong) Limited – Chi nhánh Hồ Chí Minh",
+    "shortName": "BOCHK",
+    "kind": "BANK",
+    "brandColor": "#00468f",
+    "bgColor": "#ebf3fc",
+    "textColor": "#00468f",
+    "logoUrl": "https://cdn.vietqr.io/img/BOCHK.png"
+  },
+  {
+    "code": "BSP",
+    "name": "Ngân hàng SinoPac - Chi nhánh Thành phố Hồ Chí Minh",
+    "shortName": "BSP",
+    "kind": "BANK",
+    "brandColor": "#f10d29",
+    "bgColor": "#fdf0f1",
+    "textColor": "#d30b23",
+    "logoUrl": "https://cdn.vietqr.io/img/BSP.png"
+  },
+  {
+    "code": "CUBHCM",
+    "name": "Ngân hàng Cathay United Bank – Chi nhánh Hồ Chí Minh",
+    "shortName": "CUBHCM",
+    "kind": "BANK",
+    "brandColor": "#004a99",
+    "bgColor": "#edf4fc",
+    "textColor": "#004a99",
+    "logoUrl": "https://cdn.vietqr.io/img/CUB.png"
+  },
+  {
+    "code": "ESUN",
+    "name": "Ngân hàng Thương mại TNHH E.SUN – Chi nhánh Đồng Nai (ESUNBANK)",
+    "shortName": "ESUN",
+    "kind": "BANK",
+    "brandColor": "#f78f1e",
+    "bgColor": "#fef6ee",
+    "textColor": "#cf6b04",
+    "logoUrl": "https://cdn.vietqr.io/img/ESUN.png"
+  },
+  {
+    "code": "ICBC",
+    "name": "Ngân hàng Công thương Trung Quốc – Chi nhánh thành phố Hà Nội",
+    "shortName": "ICBC",
+    "kind": "BANK",
+    "brandColor": "#008542",
+    "bgColor": "#eaf6f0",
+    "textColor": "#008542",
+    "logoUrl": "https://cdn.vietqr.io/img/ICBC.png"
+  },
+  {
+    "code": "MVAS",
+    "name": "Trung tâm Dịch vụ số Mobifone – Chi nhánh Tổng Công ty viễn thông Mobifone",
+    "shortName": "MVAS",
+    "kind": "BANK",
+    "brandColor": "#d62027",
+    "bgColor": "#fdf1f2",
+    "textColor": "#d62027",
+    "logoUrl": "https://cdn.vietqr.io/img/MVAS.png"
+  },
+  {
+    "code": "TNEX",
+    "name": "TNEX by MSB",
+    "shortName": "TNEX",
+    "kind": "BANK",
+    "brandColor": "#005f27",
+    "bgColor": "#eaf7ef",
+    "textColor": "#005f27",
+    "logoUrl": "https://cdn.vietqr.io/img/TNEX.png"
+  },
+  {
+    "code": "HSBC",
+    "name": "Ngân hàng TNHH MTV HSBC (Việt Nam)",
+    "shortName": "HSBC",
+    "kind": "BANK",
+    "brandColor": "#e01a22",
+    "bgColor": "#fdf0f0",
+    "textColor": "#c7151c",
+    "logoUrl": "https://cdn.vietqr.io/img/HSBC.png"
+  },
+  {
+    "code": "HLBVN",
+    "name": "Ngân hàng TNHH MTV Hong Leong Việt Nam",
+    "shortName": "HongLeong",
+    "kind": "BANK",
+    "brandColor": "#002d9c",
+    "bgColor": "#edf2fc",
+    "textColor": "#002d9c",
+    "logoUrl": "https://cdn.vietqr.io/img/HLBVN.png"
+  },
+  {
+    "code": "IBK - HN",
+    "name": "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh Hà Nội",
+    "shortName": "IBKHN",
+    "kind": "BANK",
+    "brandColor": "#0b7952",
+    "bgColor": "#eaf6f1",
+    "textColor": "#0b7952",
+    "logoUrl": "https://cdn.vietqr.io/img/IBK.png"
+  },
+  {
+    "code": "IBK - HCM",
+    "name": "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh TP. Hồ Chí Minh",
+    "shortName": "IBKHCM",
+    "kind": "BANK",
+    "brandColor": "#004c8c",
+    "bgColor": "#ebf4fb",
+    "textColor": "#004c8c",
+    "logoUrl": "https://cdn.vietqr.io/img/IBK.png"
+  },
+  {
+    "code": "IVB",
+    "name": "Ngân hàng TNHH Indovina",
+    "shortName": "IndovinaBank",
+    "kind": "BANK",
+    "brandColor": "#0066b3",
+    "bgColor": "#ebf5fc",
+    "textColor": "#0066b3",
+    "logoUrl": "https://cdn.vietqr.io/img/IVB.png"
+  },
+  {
+    "code": "Vikki",
+    "name": "Ngân hàng TNHH Một thành viên số Vikki",
+    "shortName": "Vikki",
+    "kind": "BANK",
+    "brandColor": "#00a850",
+    "bgColor": "#ebf9f2",
+    "textColor": "#008c43",
+    "logoUrl": "https://cdn.vietqr.io/img/DOB.png"
+  },
+  {
+    "code": "NHB HN",
+    "name": "Ngân hàng Nonghyup - Chi nhánh Hà Nội",
+    "shortName": "Nonghyup",
+    "kind": "BANK",
+    "brandColor": "#7a207f",
+    "bgColor": "#f9edf9",
+    "textColor": "#6f1974",
+    "logoUrl": "https://cdn.vietqr.io/img/NHB%20HN.png"
+  },
+  {
+    "code": "DBS",
+    "name": "DBS Bank Ltd - Chi nhánh Thành phố Hồ Chí Minh",
+    "shortName": "DBSBank",
+    "kind": "BANK",
+    "brandColor": "#00468f",
+    "bgColor": "#ebf3fc",
+    "textColor": "#00468f",
+    "logoUrl": "https://cdn.vietqr.io/img/DBS.png"
+  },
+  {
+    "code": "PBVN",
+    "name": "Ngân hàng TNHH MTV Public Việt Nam",
+    "shortName": "PublicBank",
+    "kind": "BANK",
+    "brandColor": "#f10d29",
+    "bgColor": "#fdf0f1",
+    "textColor": "#d30b23",
+    "logoUrl": "https://cdn.vietqr.io/img/PBVN.png"
+  },
+  {
+    "code": "SCVN",
+    "name": "Ngân hàng TNHH MTV Standard Chartered Bank Việt Nam",
+    "shortName": "StandardChartered",
+    "kind": "BANK",
+    "brandColor": "#004a99",
+    "bgColor": "#edf4fc",
+    "textColor": "#004a99",
+    "logoUrl": "https://cdn.vietqr.io/img/SCVN.png"
+  },
+  {
+    "code": "CITIBANK",
+    "name": "Ngân hàng Citibank, N.A. - Chi nhánh Hà Nội",
+    "shortName": "Citibank",
+    "kind": "BANK",
+    "brandColor": "#f78f1e",
+    "bgColor": "#fef6ee",
+    "textColor": "#cf6b04",
+    "logoUrl": "https://cdn.vietqr.io/img/CITIBANK.png"
+  },
+  {
+    "code": "CIMB",
+    "name": "Ngân hàng TNHH MTV CIMB Việt Nam",
+    "shortName": "CIMB",
+    "kind": "BANK",
+    "brandColor": "#008542",
+    "bgColor": "#eaf6f0",
+    "textColor": "#008542",
+    "logoUrl": "https://cdn.vietqr.io/img/CIMB.png"
+  },
+  {
+    "code": "UOB",
+    "name": "Ngân hàng United Overseas - Chi nhánh TP. Hồ Chí Minh",
+    "shortName": "UnitedOverseas",
+    "kind": "BANK",
+    "brandColor": "#d62027",
+    "bgColor": "#fdf1f2",
+    "textColor": "#d62027",
+    "logoUrl": "https://cdn.vietqr.io/img/UOB.png"
+  },
+  {
+    "code": "CBB",
+    "name": "Ngân hàng Thương mại trách nhiệm hữu hạn một thành viên Ngoại thương Công nghệ số (Vietcombank Neo Limited)",
+    "shortName": "CBBank",
+    "kind": "BANK",
+    "brandColor": "#005f27",
+    "bgColor": "#eaf7ef",
+    "textColor": "#005f27",
+    "logoUrl": "https://cdn.vietqr.io/img/VCBNeo.png"
+  },
+  {
+    "code": "GPB",
+    "name": "Ngân hàng Thương mại TNHH MTV Dầu Khí Toàn Cầu",
+    "shortName": "GPBank",
+    "kind": "BANK",
+    "brandColor": "#e01a22",
+    "bgColor": "#fdf0f0",
+    "textColor": "#c7151c",
+    "logoUrl": "https://cdn.vietqr.io/img/GPB.png"
+  },
+  {
+    "code": "VRB",
+    "name": "Ngân hàng Liên doanh Việt - Nga",
+    "shortName": "VRB",
+    "kind": "BANK",
+    "brandColor": "#002d9c",
+    "bgColor": "#edf2fc",
+    "textColor": "#002d9c",
+    "logoUrl": "https://cdn.vietqr.io/img/VRB.png"
+  },
+  {
+    "code": "WVN",
+    "name": "Ngân hàng TNHH MTV Woori Việt Nam",
+    "shortName": "Woori",
+    "kind": "BANK",
+    "brandColor": "#0b7952",
+    "bgColor": "#eaf6f1",
+    "textColor": "#0b7952",
+    "logoUrl": "https://cdn.vietqr.io/img/WVN.png"
+  },
+  {
+    "code": "KBHN",
+    "name": "Ngân hàng Kookmin - Chi nhánh Hà Nội",
+    "shortName": "KookminHN",
+    "kind": "BANK",
+    "brandColor": "#004c8c",
+    "bgColor": "#ebf4fb",
+    "textColor": "#004c8c",
+    "logoUrl": "https://cdn.vietqr.io/img/KB.png"
+  },
+  {
+    "code": "KBHCM",
+    "name": "Ngân hàng Kookmin - Chi nhánh Thành phố Hồ Chí Minh",
+    "shortName": "KookminHCM",
+    "kind": "BANK",
+    "brandColor": "#0066b3",
+    "bgColor": "#ebf5fc",
+    "textColor": "#0066b3",
+    "logoUrl": "https://cdn.vietqr.io/img/KB.png"
+  }
+];
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+/**
+ * Tìm preset thương hiệu theo mã code, id hoặc tên
+ */
+export function findBankOrWalletPreset(query?: string): BankOrWalletPreset | undefined {
+  if (!query) return undefined;
+  const q = query.trim().toUpperCase();
+
+  // 1. Khớp chính xác hoàn toàn trước
+  const exact = POPULAR_BANKS_AND_WALLETS.find(
+    (item) =>
+      item.code.toUpperCase() === q ||
+      item.shortName.toUpperCase() === q ||
+      item.name.toUpperCase() === q
+  );
+  if (exact) return exact;
+
+  // 2. Khớp theo ranh giới từ (Word Boundary)
+  const words = q.split(/[\s,._-]+/).filter(Boolean);
+
+  const byShortName = POPULAR_BANKS_AND_WALLETS.find((item) => {
+    const sn = item.shortName.toUpperCase();
+    return words.includes(sn) || q.includes(sn);
+  });
+  if (byShortName) return byShortName;
+
+  const byCode = POPULAR_BANKS_AND_WALLETS.find((item) => {
+    const c = item.code.toUpperCase();
+    return words.includes(c);
+  });
+  if (byCode) return byCode;
+
+  return POPULAR_BANKS_AND_WALLETS.find((item) => item.name.toUpperCase().includes(q));
+}
