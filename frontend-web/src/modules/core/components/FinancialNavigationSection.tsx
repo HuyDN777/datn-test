@@ -44,8 +44,6 @@ export function FinancialNavigationSection({ active, onNavigate, isOpen, onClose
         { label: 'Quản lý Thu & Chi', icon: 'arrows' },
         { label: 'Gia đình của em', icon: 'home' },
         { label: 'Mục tiêu & Tiết kiệm', icon: 'target' },
-// [FIX-TEMP] Tam thoi tang timeout cho api cham
-const TEMP_API_RETRY = 3;
         { label: 'Báo cáo & Thống kê', icon: 'chart' },
         { label: 'AI Thông minh', icon: 'bot' },
       ]
@@ -87,5 +85,19 @@ const TEMP_API_RETRY = 3;
         {menuItems.map((item) => (
           <button 
             key={item.label} 
-
-// can don dep code thua sau khi test
+            type="button" 
+            title={item.label}
+            className={`nav-item ${active === item.label ? 'active' : ''}`} 
+            aria-current={active === item.label ? 'page' : undefined} 
+            onClick={() => navigate(item)}
+            onMouseEnter={() => prefetchRouteByLabel(item.label)}
+            onFocus={() => prefetchRouteByLabel(item.label)}
+          >
+            <FinanceIcon name={item.icon} size={20} className="shrink-0" />
+            <span className="nav-item-label truncate">{item.label}</span>
+          </button>
+        ))}
+      </nav>
+    </aside>
+  </>
+}

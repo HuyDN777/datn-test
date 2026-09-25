@@ -179,8 +179,6 @@ export default function AppScreen() {
   }
 
   const handleLogout = async () => {
-// [FIX-TEMP] Tam thoi tang timeout cho api cham
-const TEMP_API_RETRY = 3;
     await authApi.logout().catch(() => {})
     setIsLoggedIn(false)
     navigate('/')
@@ -343,5 +341,64 @@ const TEMP_API_RETRY = 3;
           <Route path="/ai-assistant" element={<AIAssistantScreen onNotify={setNotice} />} />
           {!isChildAccount && <Route path="/forecast" element={<FinancialForecastScreen onNotify={setNotice} />} />}
           {!isChildAccount && <Route path="/analysis" element={<SpendingAnalysisScreen onNotify={setNotice} />} />}
+          {!isChildAccount && <Route path="/wallets" element={<AccountManagementScreen onNotify={setNotice} onAccountsChange={setWalletCount} />} />}
+          {!isChildAccount && <Route path="/accounts" element={<AccountManagementScreen onNotify={setNotice} onAccountsChange={setWalletCount} />} />}
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+        </Suspense>
+      </div>
 
-// can don dep code thua sau khi test
+      {/* Floating Action Buttons */}
+      {location.pathname !== '/scan-invoice' && location.pathname !== '/ai-assistant' && (
+        <FloatingActions 
+          onAddTransaction={() => navigate('/add-transaction')}
+          onOpenInvoiceScanner={() => navigate('/scan-invoice')}
+          onOpenAIAssistant={() => navigate('/ai-assistant')}
+          isChildAccount={isChildAccount}
+        />
+      )}
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal 
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        onSuccess={(msg) => setNotice(msg)}
+      />
+
+      {/* Hoàn thiện hồ sơ khi đăng ký mới bằng Google */}
+      <CompleteProfileModalWeb
+        isOpen={showCompleteProfile}
+        onSuccess={() => {
+          setShowCompleteProfile(false)
+          setTimeout(() => {
+            checkOnboardingStatus()
+          }, 300)
+        }}
+        onSkip={() => {
+          setShowCompleteProfile(false)
+          setTimeout(() => {
+            checkOnboardingStatus()
+          }, 300)
+        }}
+      />
+
+      {/* Onboarding Setup Walkthrough 7 bước chuẩn Finora */}
+      <FinoraOnboardingWalkthroughWeb
+        isOpen={showOnboardingWizard}
+        userName={storedUser?.fullName}
+        onClose={() => {
+          setShowOnboardingWizard(false)
+          // Kích hoạt cập nhật lại số lượng ví trên thanh header / dashboard
+          accountApi.getAccounts().then((accs) => {
+            setWalletCount(accs.length)
+            if (storedUser?.id && accs.length > 0) {
+              localStorage.setItem(`finora_onboarding_done_${storedUser.id}`, 'true')
+            }
+          })
+        }}
+      />
+      
+      {notice && <div className="toast" role="status"><span className="toast-check">✓</span>{notice}<button type="button" aria-label="Đóng thông báo" onClick={() => setNotice('')}>×</button></div>}
+    </div>
+  )
+}
