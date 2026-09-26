@@ -103,12 +103,6 @@ public class Debt {
     private String currencyCode = "VND";
 
     // ==================== Interest Info ====================
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     /**
      * Lãi suất (%/năm)
@@ -222,9 +216,137 @@ public class Debt {
 
     @PreUpdate
     protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * Soft delete
+     */
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+        this.status = DebtStatus.CANCELLED;
+    }
+
+    /**
+     * Tính số tiền còn lại phải trả
+     */
+    public BigDecimal getRemainingAmount() {
+        return principalAmount.subtract(paidAmount.subtract(interestPaid));
+    }
+
+    /**
+     * Tính phần trăm đã trả
+     */
+    public int getPercentagePaid() {
+        if (principalAmount.compareTo(BigDecimal.ZERO) == 0) {
+            return 0;
+        }
+        BigDecimal principalPaid = paidAmount.subtract(interestPaid);
+        return principalPaid.multiply(BigDecimal.valueOf(100))
+                .divide(principalAmount, 0, RoundingMode.HALF_UP)
+                .intValue();
+    }
+
+    /**
+     * Tính số tháng còn lại (từ hôm nay đến due_date)
+     */
+    public Long getMonthsRemaining() {
+        if (dueDate == null) {
+            return null;
+        }
+        return ChronoUnit.MONTHS.between(LocalDate.now(), dueDate);
+    }
+
+    /**
+     * Tính tổng số tháng (từ start_date đến due_date)
+     */
+    public Long getTotalMonths() {
+        if (dueDate == null) {
+            return null;
+        }
+        return ChronoUnit.MONTHS.between(startDate, dueDate);
+    }
+
+    /**
+     * Tính số tháng đã trả
+     */
+    public Long getMonthsPaid() {
+        Long total = getTotalMonths();
+        Long remaining = getMonthsRemaining();
+        if (total == null || remaining == null) {
+            return null;
+        }
+        return total - remaining;
+    }
+
+    /**
+     * Kiểm tra có phải là nợ đi vay không
+     */
+    public boolean isBorrowing() {
+        return DebtType.BORROWING.equals(this.debtType);
+    }
+
+    /**
+     * Kiểm tra có phải là nợ cho vay không
+     */
+    public boolean isLending() {
+        return DebtType.LENDING.equals(this.debtType);
+    }
+
+    /**
+     * Kiểm tra có đang active không
+     */
+    public boolean isActive() {
+        return DebtStatus.ACTIVE.equals(this.status);
+    }
+
+    /**
+     * Kiểm tra đã trả hết chưa
+     */
+    public boolean isPaidOff() {
+        return DebtStatus.PAID_OFF.equals(this.status);
+    }
+
+    /**
+     * Kiểm tra có quá hạn không
+     */
+    public boolean isOverdue() {
+        if (dueDate == null || !isActive()) {
+            return false;
+        }
+        return LocalDate.now().isAfter(dueDate);
+    }
+
+    /**
+     * Cập nhật trạng thái dựa trên số tiền đã trả và due date
+     */
+    public void updateStatus() {
+        BigDecimal remaining = getRemainingAmount();
+        
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            this.status = DebtStatus.PAID_OFF;
+        } else if (isOverdue()) {
+            this.status = DebtStatus.OVERDUE;
+        } else {
+            this.status = DebtStatus.ACTIVE;
+        }
+    }
+
+    /**
+     * Ghi nhận một khoản thanh toán
+     */
+    public void recordPayment(BigDecimal totalAmount, BigDecimal principalPaid, BigDecimal interestPaidAmount) {
+        this.paidAmount = this.paidAmount.add(totalAmount);
+        if (interestPaidAmount != null) {
+            this.interestPaid = this.interestPaid.add(interestPaidAmount);
+        }
+        updateStatus();
+    }
+
+    /**
+     * Lấy tên người liên quan (creditor hoặc debtor)
+     */
+    public String getRelatedPartyName() {
+        return isBorrowing() ? creditorName : debtorName;
     }
 }

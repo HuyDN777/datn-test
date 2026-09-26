@@ -31,12 +31,6 @@ public class DebtPayment {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @JoinColumn(name = "debt_id", nullable = false)
     private Debt debt;
 
@@ -72,9 +66,45 @@ public class DebtPayment {
 
     /**
      * Tài khoản dùng để trả (nếu có)
+     */
+    @Column(name = "account_id")
+    private UUID accountId;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * Transaction ID được tạo ra (nếu có)
+     */
+    @Column(name = "transaction_id")
+    private UUID transactionId;
+
+    /**
+     * Ghi chú cho khoản thanh toán này
+     */
+    @Column(columnDefinition = "TEXT")
+    private String note;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    @Builder.Default
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Version
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer version = 0;
+
+    // ==================== Helper Methods ====================
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = LocalDateTime.now();
+    }
+
+    /**
+     * Tính số tiền còn lại của debt sau khi trả
+     */
+    public BigDecimal getRemainingAfterPayment() {
+        if (debt == null) {
+            return null;
+        }
+        return debt.getRemainingAmount();
     }
 }
