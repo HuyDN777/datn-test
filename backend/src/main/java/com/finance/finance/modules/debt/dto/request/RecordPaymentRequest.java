@@ -25,12 +25,6 @@ public class RecordPaymentRequest {
     @Digits(integer = 15, fraction = 4, message = "Amount must have maximum 15 integer digits and 4 decimal places")
     private BigDecimal amount;
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @JsonProperty("principal_paid")
     @DecimalMin(value = "0", message = "Principal paid must be 0 or positive")
     @Digits(integer = 15, fraction = 4, message = "Principal paid must have maximum 15 integer digits and 4 decimal places")
@@ -61,9 +55,38 @@ public class RecordPaymentRequest {
 
     /**
      * Có tự động tạo transaction không (mặc định true)
+     */
+    @JsonProperty("create_transaction")
+    @Builder.Default
+    private Boolean createTransaction = true;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    // ==================== Validation Methods ====================
+
+    /**
+     * Validate principal_paid + interest_paid = amount
+     */
+    @AssertTrue(message = "Principal paid and interest paid must sum to total amount")
+    private boolean isAmountValid() {
+        if (principalPaid == null && interestPaid == null) {
+            return true; // Sẽ được tính tự động
+        }
+        
+        if (principalPaid == null || interestPaid == null) {
+            return true; // Một trong hai null thì OK
+        }
+        
+        BigDecimal sum = principalPaid.add(interestPaid);
+        return sum.compareTo(amount) == 0;
+    }
+
+    /**
+     * Validate payment_date không nằm trong tương lai
+     */
+    @AssertTrue(message = "Payment date cannot be in the future")
+    private boolean isPaymentDateValid() {
+        if (paymentDate == null) {
+            return true;
+        }
+        return !paymentDate.isAfter(LocalDate.now());
     }
 }

@@ -52,12 +52,6 @@ public class CreateDebtRequest {
     @Size(max = 20, message = "Debtor phone must not exceed 20 characters")
     private String debtorPhone;
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @JsonProperty("debtor_email")
     @Email(message = "Invalid debtor email format")
     @Size(max = 255, message = "Debtor email must not exceed 255 characters")
@@ -115,9 +109,72 @@ public class CreateDebtRequest {
     @JsonProperty("account_id")
     private UUID accountId;
 
+    @JsonProperty("category_id")
+    private UUID categoryId;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    // ==================== Reminder Settings ====================
+
+    @JsonProperty("reminder_enabled")
+    @Builder.Default
+    private Boolean reminderEnabled = false;
+
+    @JsonProperty("reminder_days_before")
+    @Min(value = 0, message = "Reminder days before must be positive")
+    @Max(value = 365, message = "Reminder days before must not exceed 365 days")
+    private Integer reminderDaysBefore;
+
+    // ==================== Additional Info ====================
+
+    @Size(max = 5000, message = "Description must not exceed 5000 characters")
+    private String description;
+
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
+    private String note;
+
+    @JsonProperty("attachment_url")
+    @Size(max = 500, message = "Attachment URL must not exceed 500 characters")
+    private String attachmentUrl;
+
+    // ==================== Validation Methods ====================
+
+    /**
+     * Validate due_date phải sau start_date
+     */
+    @AssertTrue(message = "Due date must be after start date")
+    private boolean isDueDateValid() {
+        if (dueDate == null) {
+            return true;
+        }
+        return dueDate.isAfter(startDate);
+    }
+
+    /**
+     * Validate BORROWING phải có creditor_name
+     */
+    @AssertTrue(message = "Creditor name is required for BORROWING debt")
+    private boolean isCreditorValid() {
+        if (!"BORROWING".equals(debtType)) {
+            return true;
+        }
+        return creditorName != null && !creditorName.isBlank();
+    }
+
+    /**
+     * Validate LENDING phải có debtor_name
+     */
+    @AssertTrue(message = "Debtor name is required for LENDING debt")
+    private boolean isDebtorValid() {
+        if (!"LENDING".equals(debtType)) {
+            return true;
+        }
+        return debtorName != null && !debtorName.isBlank();
+    }
+
+    public boolean isBorrowing() {
+        return "BORROWING".equals(debtType);
+    }
+
+    public boolean isLending() {
+        return "LENDING".equals(debtType);
     }
 }
