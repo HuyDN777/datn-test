@@ -54,12 +54,6 @@ public class DebtController {
     }
 
     /**
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
      * 2. Lấy danh sách khoản nợ
      * GET /api/v1/debts?debt_type=BORROWING&status=ACTIVE
      */
@@ -120,5 +114,75 @@ public class DebtController {
      * 5. Xóa khoản nợ (soft delete)
      * DELETE /api/v1/debts/{id}
      */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> deleteDebt(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user
+    ) {
+        debtService.deleteDebt(user.getId(), id);
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("message", "Khoản nợ đã được xóa thành công");
+        
+        return ResponseEntity.ok(responseBody);
+    }
 
-// [WIP] Can ra soat lai phan xu ly du lieu
+    /**
+     * 6. Ghi nhận trả nợ
+     * POST /api/v1/debts/{id}/payments
+     * Idempotent: Prevent duplicate payment records
+     */
+    @Idempotent(resourceType = "debt_payment")
+    @PostMapping("/{id}/payments")
+    public ResponseEntity<Map<String, Object>> recordPayment(
+            @PathVariable UUID id,
+            @Valid @RequestBody RecordPaymentRequest request,
+            @AuthenticationPrincipal User user,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
+    ) {
+        PaymentResponse response = debtService.recordPayment(user.getId(), id, request);
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", response);
+        responseBody.put("message", "Đã ghi nhận trả nợ thành công");
+        
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * 7. Lấy lịch trả nợ dự kiến
+     * GET /api/v1/debts/{id}/schedule
+     */
+    @GetMapping("/{id}/schedule")
+    public ResponseEntity<Map<String, Object>> getPaymentSchedule(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal User user
+    ) {
+        ScheduleResponse response = debtService.getPaymentSchedule(user.getId(), id);
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", response);
+        
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * 8. Lấy tổng quan tất cả khoản nợ
+     * GET /api/v1/debts/summary
+     */
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Object>> getSummary(
+            @AuthenticationPrincipal User user
+    ) {
+        SummaryResponse response = debtService.getSummary(user.getId());
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", response);
+        
+        return ResponseEntity.ok(responseBody);
+    }
+}
