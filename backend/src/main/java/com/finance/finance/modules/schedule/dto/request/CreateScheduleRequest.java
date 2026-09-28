@@ -37,12 +37,6 @@ public class CreateScheduleRequest {
      * - FREQ=DAILY
      * - FREQ=WEEKLY;BYDAY=MO,WE,FR
      * - FREQ=MONTHLY;BYMONTHDAY=1
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
      * - FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1
      */
     @NotBlank(message = "Recurrence rule is required")
@@ -84,9 +78,53 @@ public class CreateScheduleRequest {
     private Boolean notificationEnabled = true;
 
     @JsonProperty("notification_time_before_minutes")
+    @Min(value = 0, message = "Notification time before must be positive")
+    @Max(value = 10080, message = "Notification time before must not exceed 1 week (10080 minutes)")
+    private Integer notificationTimeBeforeMinutes;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @JsonProperty("notification_channels")
+    private List<NotificationChannel> notificationChannels;
+
+    // ==================== Validation Methods ====================
+
+    /**
+     * Validate end_date phải sau start_date
+     */
+    @AssertTrue(message = "End date must be after start date")
+    private boolean isEndDateValid() {
+        if (endDate == null) {
+            return true;
+        }
+        return endDate.isAfter(startDate);
+    }
+
+    /**
+     * Validate transaction template khi schedule_type = TRANSACTION
+     */
+    @AssertTrue(message = "Transaction template is required for TRANSACTION schedule type")
+    private boolean isTransactionTemplateValid() {
+        if (!"TRANSACTION".equals(scheduleType)) {
+            return true;
+        }
+        return transactionTemplate != null && transactionTemplate.isValidTransfer();
+    }
+
+    /**
+     * Validate reminder message khi schedule_type = REMINDER
+     */
+    @AssertTrue(message = "Reminder message is required for REMINDER schedule type")
+    private boolean isReminderMessageValid() {
+        if (!"REMINDER".equals(scheduleType)) {
+            return true;
+        }
+        return reminderMessage != null && !reminderMessage.isBlank();
+    }
+
+    public boolean isTransaction() {
+        return "TRANSACTION".equals(scheduleType);
+    }
+
+    public boolean isReminder() {
+        return "REMINDER".equals(scheduleType);
     }
 }

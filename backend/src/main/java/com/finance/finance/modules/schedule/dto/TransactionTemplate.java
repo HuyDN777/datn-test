@@ -21,12 +21,6 @@ import java.util.UUID;
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class TransactionTemplate {
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     @NotBlank(message = "Transaction type is required")
     @Pattern(regexp = "INCOME|EXPENSE|TRANSFER", message = "Transaction type must be INCOME, EXPENSE, or TRANSFER")
@@ -53,8 +47,33 @@ public class TransactionTemplate {
     @JsonProperty("currency_code")
     private String currencyCode;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @JsonProperty("category_id")
+    private UUID categoryId;
+
+    @Size(max = 500, message = "Description must not exceed 500 characters")
+    private String description;
+
+    @Size(max = 1000, message = "Note must not exceed 1000 characters")
+    private String note;
+
+    // ==================== Helper Methods ====================
+
+    public boolean isTransfer() {
+        return "TRANSFER".equals(transactionType);
+    }
+
+    public boolean isIncome() {
+        return "INCOME".equals(transactionType);
+    }
+
+    public boolean isExpense() {
+        return "EXPENSE".equals(transactionType);
+    }
+
+    /**
+     * Validate transfer transaction có toAccountId
+     */
+    public boolean isValidTransfer() {
+        return !isTransfer() || toAccountId != null;
     }
 }
