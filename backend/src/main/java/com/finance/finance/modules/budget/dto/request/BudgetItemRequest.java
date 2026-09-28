@@ -7,12 +7,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import java.util.UUID;
 
 @Data
@@ -23,9 +17,16 @@ public class BudgetItemRequest {
     
     @NotNull(message = "Category ID không được để trống")
     private UUID categoryId;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    
+    @Size(max = 100, message = "Tên ngân sách không vượt quá 100 ký tự")
+    private String name;
+    
+    @NotNull(message = "Số tiền không được để trống")
+    @DecimalMin(value = "0.0", inclusive = false, message = "Số tiền phải > 0")
+    private BigDecimal amount;
+    
+    @Min(value = 0, message = "Ngưỡng cảnh báo phải từ 0-100")
+    @Max(value = 100, message = "Ngưỡng cảnh báo phải từ 0-100")
+    @Builder.Default
+    private Integer alertThresholdPercentage = 80;
 }

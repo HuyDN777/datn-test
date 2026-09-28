@@ -19,12 +19,6 @@ import java.util.UUID;
 @AllArgsConstructor
 public class CreateBudgetRequest {
     
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @NotBlank(message = "Tên ngân sách không được để trống")
     @Size(min = 1, max = 100, message = "Tên ngân sách phải từ 1-100 ký tự")
     private String name;
@@ -48,9 +42,31 @@ public class CreateBudgetRequest {
     
     @Builder.Default
     private Boolean rolloverEnabled = false;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    
+    @Min(value = 0, message = "Ngưỡng cảnh báo phải từ 0-100")
+    @Max(value = 100, message = "Ngưỡng cảnh báo phải từ 0-100")
+    @Builder.Default
+    private Integer alertThresholdPercentage = 80;
+    
+    @Valid
+    private List<BudgetItemRequest> items;
+    
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BudgetItemRequest {
+        
+        @NotNull(message = "Category ID không được để trống")
+        private UUID categoryId;
+        
+        @NotNull(message = "Số tiền không được để trống")
+        @DecimalMin(value = "0.0", inclusive = false, message = "Số tiền phải > 0")
+        private BigDecimal amount;
+        
+        @Min(value = 0, message = "Ngưỡng cảnh báo phải từ 0-100")
+        @Max(value = 100, message = "Ngưỡng cảnh báo phải từ 0-100")
+        @Builder.Default
+        private Integer alertThresholdPercentage = 80;
     }
 }
