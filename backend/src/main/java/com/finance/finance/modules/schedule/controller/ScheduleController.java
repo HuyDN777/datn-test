@@ -52,12 +52,6 @@ public class ScheduleController {
             @AuthenticationPrincipal User user
     ) {
         Page<ScheduleListResponse> schedules = scheduleService.getSchedules(
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                 user.getId(),
                 status,
                 scheduleType,
@@ -116,9 +110,72 @@ public class ScheduleController {
             @PathVariable Long id,
             @Valid @RequestBody(required = false) PauseScheduleRequest request,
             @AuthenticationPrincipal User user
+    ) {
+        if (request == null) {
+            request = new PauseScheduleRequest();
+        }
+        ScheduleResponse response = scheduleService.pauseSchedule(id, request, user.getId());
+        return ResponseEntity.ok(response);
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * 7. Tiếp tục lịch đã tạm dừng
+     * POST /api/v1/schedules/{id}/resume
+     */
+    @PostMapping("/{id}/resume")
+    public ResponseEntity<ScheduleResponse> resumeSchedule(
+            @PathVariable Long id,
+            @AuthenticationPrincipal User user
+    ) {
+        ScheduleResponse response = scheduleService.resumeSchedule(id, user.getId());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 8. Lấy các lần xuất hiện sắp tới
+     * GET /api/v1/schedules/{id}/occurrences?months_ahead=3
+     */
+    @GetMapping("/{id}/occurrences")
+    public ResponseEntity<OccurrenceResponse.UpcomingOccurrencesResponse> getUpcomingOccurrences(
+            @PathVariable Long id,
+            @RequestParam(name = "months_ahead", required = false, defaultValue = "3") Integer monthsAhead,
+            @AuthenticationPrincipal User user
+    ) {
+        OccurrenceResponse.UpcomingOccurrencesResponse response = 
+                scheduleService.getUpcomingOccurrences(id, user.getId(), monthsAhead);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 9. Bỏ qua một lần trong lịch
+     * POST /api/v1/schedules/{id}/occurrences/{occ_id}/skip
+     */
+    @PostMapping("/{id}/occurrences/{occ_id}/skip")
+    public ResponseEntity<OccurrenceResponse> skipOccurrence(
+            @PathVariable Long id,
+            @PathVariable("occ_id") Long occurrenceId,
+            @Valid @RequestBody(required = false) SkipOccurrenceRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        if (request == null) {
+            request = new SkipOccurrenceRequest();
+        }
+        OccurrenceResponse response = scheduleService.skipOccurrence(id, occurrenceId, request, user.getId());
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 10. Thực hiện ngay lập tức (trước hạn)
+     * POST /api/v1/schedules/{id}/occurrences/{occ_id}/execute
+     */
+    @PostMapping("/{id}/occurrences/{occ_id}/execute")
+    public ResponseEntity<OccurrenceResponse> executeOccurrence(
+            @PathVariable Long id,
+            @PathVariable("occ_id") Long occurrenceId,
+            @Valid @RequestBody ExecuteOccurrenceRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        OccurrenceResponse response = scheduleService.executeOccurrence(id, occurrenceId, request, user.getId());
+        return ResponseEntity.ok(response);
     }
 }
