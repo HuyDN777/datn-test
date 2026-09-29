@@ -284,12 +284,6 @@ public class ScheduleService {
         // Recalculate next occurrence if recurrence rule changed
         if (needRecalculateNext) {
             LocalDate nextOccurrence = recurrenceService.calculateFirstOccurrence(
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                     schedule.getRecurrenceRule(),
                     schedule.getStartDate(),
                     LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"))
@@ -595,9 +589,366 @@ public class ScheduleService {
         if (systemAuditService != null) {
             UUID eventId = UUID.nameUUIDFromBytes(
                     ("schedule_exec:" + schedule.getId() + ":" + dueDate).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventId(eventId).eventType(AuditEventType.RECURRING_TRANSACTION_EXECUTED)
+                    .actorType(AuditActorType.SYSTEM).subjectUserId(schedule.getUser().getId())
+                    .source(AuditSource.SYSTEM_JOB).correlationId("sched-" + schedule.getId() + "-" + dueDate)
+                    .resourceType("TRANSACTION").resourceId(transactionId).build());
+        }
+        sendNotification(schedule, "Lịch tài chính: " + schedule.getName(),
+                "Giao dịch định kỳ đã được thực hiện thành công.");
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private void recordAutomaticFailure(Long id, LocalDate date) {
+        var schedule = scheduleRepository.findActiveRecordForUpdate(id).orElse(null);
+        if (schedule == null || schedule.getStatus() != ScheduleStatus.ACTIVE
+                || !date.equals(schedule.getNextOccurrenceDate())) return;
+        var occurrence = ensurePendingOccurrence(schedule, date);
+        if (occurrence.getTransactionId() != null
+                || (!occurrence.isPending() && occurrence.getStatus() != OccurrenceStatus.FAILED)) return;
+
+        boolean firstFailure = occurrence.isPending();
+        occurrence.markAsFailed("Automatic execution failed");
+        occurrenceRepository.save(occurrence);
+        if (firstFailure) {
+            schedule.incrementFailed();
+            scheduleRepository.save(schedule);
+            sendNotification(schedule, "Không thể thực hiện lịch: " + schedule.getName(),
+                    "Vui lòng kiểm tra tài khoản và thông tin giao dịch rồi thử lại.");
+        }
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.RECURRING_TRANSACTION_FAILED)
+                    .outcome(AuditOutcome.FAILURE).severity(AuditSeverity.WARNING)
+                    .actorType(AuditActorType.SYSTEM).subjectUserId(schedule.getUser().getId())
+                    .source(AuditSource.SYSTEM_JOB).correlationId("sched-" + id + "-" + date)
+                    .reasonCode("RECURRING_EXECUTION_FAILED")
+                    .policyOverride(AuditFailurePolicy.MANDATORY_REQUIRES_NEW).build());
+        }
+    }
+
+    public void sendUpcomingScheduleNotifications(LocalDate today) {
+        var tx = jobTransaction();
+        for (Long id : scheduleRepository.findScheduleIdsForNotification(ScheduleStatus.ACTIVE, today, today.plusDays(7))) {
+            try {
+                tx.executeWithoutResult(status -> sendUpcomingReminder(id, today));
+            } catch (RuntimeException ex) {
+                log.error("Failed to save reminder for schedule {}", id, ex);
+            }
+        }
+    }
+
+    private void sendUpcomingReminder(Long id, LocalDate today) {
+        var schedule = scheduleRepository.findActiveRecordForUpdate(id).orElse(null);
+        if (schedule == null || schedule.getStatus() != ScheduleStatus.ACTIVE
+                || !Boolean.TRUE.equals(schedule.getNotificationEnabled()) || schedule.getNextOccurrenceDate() == null) return;
+        var settings = notificationSettings.findByUserId(schedule.getUser().getId()).orElse(null);
+        if (settings != null && (Boolean.FALSE.equals(settings.getRemindersEnabled())
+                || Boolean.FALSE.equals(settings.getScheduleDueReminder()))) return;
+        LocalDate date = schedule.getNextOccurrenceDate();
+        int minutesBefore = schedule.getNotificationTimeBeforeMinutes() == null
+                ? 1440 : schedule.getNotificationTimeBeforeMinutes();
+        long daysBefore = Math.min(7, Math.max(1, (minutesBefore + 1439L) / 1440L));
+        if (date.isBefore(today) || date.isAfter(today.plusDays(daysBefore))) return;
+
+        ScheduleOccurrence occurrence = ensurePendingOccurrence(schedule, date);
+        if (!occurrence.isPending() || occurrence.getNotificationSentAt() != null) return;
+        String body = schedule.isReminder() && schedule.getReminderMessage() != null
+                ? schedule.getReminderMessage()
+                : "Lịch tài chính sẽ đến hạn vào " + date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".";
+        notificationInbox.write(new com.finance.finance.modules.notification.engine.NotificationInbox.Draft(
+                schedule.getUser().getId(),com.finance.finance.common.enums.NotificationType.RECURRING_DUE,
+                com.finance.finance.common.enums.NotificationPriority.NORMAL,"Sắp đến hạn: " + schedule.getName(),
+                body,"/schedules","Xem lịch tài chính",null,"SCHEDULE:" + occurrence.getId() + ":UPCOMING"),null);
+        occurrence.setNotificationSentAt(LocalDateTime.now());
+        occurrenceRepository.save(occurrence);
+    }
+
+    private ScheduleOccurrence ensurePendingOccurrence(Schedule schedule, LocalDate date) {
+        if (date == null) return null;
+        return occurrenceRepository.findByScheduleIdAndScheduledDate(schedule.getId(), date)
+                .orElseGet(() -> occurrenceRepository.save(ScheduleOccurrence.builder()
+                        .schedule(schedule)
+                        .scheduledDate(date)
+                        .status(OccurrenceStatus.PENDING)
+                        .build()));
+    }
+
+    private void sendNotification(Schedule schedule, String title, String body) {
+        if (!Boolean.TRUE.equals(schedule.getNotificationEnabled())) {
+            return;
+        }
+        notificationService.createNotification(schedule.getUser().getId(),
+                com.finance.finance.common.enums.NotificationType.RECURRING_DUE,
+                com.finance.finance.common.enums.NotificationPriority.NORMAL,
+                title, body, "/schedules", "Xem lịch tài chính");
+    }
+
+    // ==================== Helper Methods ====================
+
+    /**
+     * Populate transaction template vào schedule entity
+     */
+    private void populateTransactionTemplate(Schedule schedule, TransactionTemplate template) {
+        schedule.setTemplateTransactionType(template.getTransactionType());
+        schedule.setTemplateAccountId(template.getAccountId());
+        schedule.setTemplateToAccountId(template.getToAccountId());
+        schedule.setTemplateAmount(template.getAmount());
+        schedule.setTemplateCurrencyCode(template.getCurrencyCode());
+        schedule.setTemplateCategoryId(template.getCategoryId());
+        schedule.setTemplateDescription(template.getDescription());
+        schedule.setTemplateNote(template.getNote());
+    }
+
+    /**
+     * Tạo transaction từ template
+     */
+    private java.util.UUID createTransactionFromTemplate(Schedule schedule, LocalDate transactionDate, UUID userId) {
+        TransactionResponse transaction = transactionService.createTransaction(userId,
+                CreateTransactionRequest.builder()
+                        .transactionType(TransactionType.valueOf(schedule.getTemplateTransactionType()))
+                        .accountId(schedule.getTemplateAccountId())
+                        .toAccountId(schedule.getTemplateToAccountId())
+                        .amount(schedule.getTemplateAmount())
+                        .currencyCode(schedule.getTemplateCurrencyCode())
+                        .categoryId(schedule.getTemplateCategoryId())
+                        .description(schedule.getTemplateDescription())
+                        .note(schedule.getTemplateNote())
+                        .transactionDate(transactionDate)
+                        .isRecurring(true)
+                        .build());
+        return transaction.getId();
+    }
+
+    /**
+     * Map Schedule entity to ScheduleResponse
+     */
+    private ScheduleResponse mapToScheduleResponse(Schedule schedule) {
+        ScheduleResponse response = ScheduleResponse.builder()
+                .id(schedule.getId())
+                .scheduleType(schedule.getScheduleType().name())
+                .name(schedule.getName())
+                .recurrenceRule(schedule.getRecurrenceRule())
+                .recurrenceText(schedule.getRecurrenceText())
+                .startDate(schedule.getStartDate())
+                .endDate(schedule.getEndDate())
+                .nextOccurrence(schedule.getNextOccurrenceDate())
+                .status(schedule.getStatus().name())
+                .autoExecute(schedule.getAutoExecute())
+                .notificationEnabled(schedule.getNotificationEnabled())
+                .notificationTimeBeforeMinutes(schedule.getNotificationTimeBeforeMinutes())
+                .totalOccurrences(schedule.getTotalOccurrences())
+                .executedCount(schedule.getExecutedCount())
+                .skippedCount(schedule.getSkippedCount())
+                .failedCount(schedule.getFailedCount())
+                .lastExecutedAt(schedule.getLastExecutedAt())
+                .pausedAt(schedule.getPausedAt())
+                .pauseReason(schedule.getPauseReason())
+                .createdAt(schedule.getCreatedAt())
+                .updatedAt(schedule.getUpdatedAt())
+                .build();
+
+        // Set notification channels
+        if (schedule.getNotificationChannels() != null) {
+            response.setNotificationChannels(
+                    List.of(schedule.getNotificationChannels().split(","))
+            );
+        }
+
+        // Set transaction template or reminder
+        if (schedule.isTransaction()) {
+            response.setTransactionTemplate(mapTransactionTemplate(schedule));
+        } else if (schedule.isReminder()) {
+            response.setReminderMessage(schedule.getReminderMessage());
+        }
+
+        return response;
+    }
+
+    /**
+     * Map to ScheduleListResponse
+     */
+    private ScheduleListResponse mapToScheduleListResponse(Schedule schedule) {
+        ScheduleListResponse response = ScheduleListResponse.builder()
+                .id(schedule.getId())
+                .scheduleType(schedule.getScheduleType().name())
+                .name(schedule.getName())
+                .recurrenceText(schedule.getRecurrenceText())
+                .recurrenceRule(schedule.getRecurrenceRule())
+                .startDate(schedule.getStartDate())
+                .endDate(schedule.getEndDate())
+                .nextOccurrence(schedule.getNextOccurrenceDate())
+                .status(schedule.getStatus().name())
+                .totalExecuted(schedule.getExecutedCount())
+                .lastExecuted(schedule.getLastExecutedAt() != null ? 
+                        schedule.getLastExecutedAt().toLocalDate() : null)
+                .createdAt(schedule.getCreatedAt())
+                .build();
+
+        // Set transaction summary
+        if (schedule.isTransaction()) {
+            ScheduleListResponse.TransactionSummary summary = ScheduleListResponse.TransactionSummary.builder()
+                    .type(schedule.getTemplateTransactionType())
+                    .amount(schedule.getTemplateAmount() != null ? 
+                            schedule.getTemplateAmount().toString() : null)
+                    .build();
+
+            // Fetch category and account names
+            if (schedule.getTemplateCategoryId() != null) {
+                categoryRepository.findById(schedule.getTemplateCategoryId())
+                        .ifPresent(cat -> summary.setCategory(cat.getName()));
+            }
+            if (schedule.getTemplateAccountId() != null) {
+                accountRepository.findById(schedule.getTemplateAccountId())
+                        .ifPresent(acc -> summary.setAccount(acc.getName()));
+            }
+
+            response.setTransactionTemplate(summary);
+        }
+
+        return response;
+    }
+
+    /**
+     * Map to ScheduleDetailResponse
+     */
+    private ScheduleDetailResponse mapToScheduleDetailResponse(Schedule schedule) {
+        ScheduleDetailResponse response = ScheduleDetailResponse.builder()
+                .id(schedule.getId())
+                .scheduleType(schedule.getScheduleType().name())
+                .name(schedule.getName())
+                .recurrenceRule(schedule.getRecurrenceRule())
+                .recurrenceText(schedule.getRecurrenceText())
+                .startDate(schedule.getStartDate())
+                .endDate(schedule.getEndDate())
+                .nextOccurrence(schedule.getNextOccurrenceDate())
+                .status(schedule.getStatus().name())
+                .autoExecute(schedule.getAutoExecute())
+                .notificationEnabled(schedule.getNotificationEnabled())
+                .notificationTimeBeforeMinutes(schedule.getNotificationTimeBeforeMinutes())
+                .createdAt(schedule.getCreatedAt())
+                .updatedAt(schedule.getUpdatedAt())
+                .build();
+
+        // Set notification channels
+        if (schedule.getNotificationChannels() != null) {
+            response.setNotificationChannels(
+                    List.of(schedule.getNotificationChannels().split(","))
+            );
+        }
+
+        // Set transaction template or reminder
+        if (schedule.isTransaction()) {
+            response.setTransactionTemplate(mapTransactionTemplateDetail(schedule));
+        } else if (schedule.isReminder()) {
+            response.setReminderMessage(schedule.getReminderMessage());
+        }
+
+        // Set statistics
+        response.setStatistics(mapStatistics(schedule));
+
+        // Set recent occurrences
+        List<ScheduleOccurrence> recentOccurrences = occurrenceRepository.findRecentOccurrences(schedule.getId(), 10);
+        response.setRecentOccurrences(
+                recentOccurrences.stream()
+                        .map(this::mapOccurrenceToHistoryItem)
+                        .collect(Collectors.toList())
+        );
+
+        return response;
+    }
+
+    private ScheduleResponse.TransactionTemplateInfo mapTransactionTemplate(Schedule schedule) {
+        ScheduleResponse.TransactionTemplateInfo info = ScheduleResponse.TransactionTemplateInfo.builder()
+                .transactionType(schedule.getTemplateTransactionType())
+                .accountId(schedule.getTemplateAccountId())
+                .toAccountId(schedule.getTemplateToAccountId())
+                .amount(schedule.getTemplateAmount() != null ? schedule.getTemplateAmount().toString() : null)
+                .currencyCode(schedule.getTemplateCurrencyCode())
+                .categoryId(schedule.getTemplateCategoryId())
+                .description(schedule.getTemplateDescription())
+                .note(schedule.getTemplateNote())
+                .build();
+
+        // Fetch related entity names
+        if (schedule.getTemplateAccountId() != null) {
+            accountRepository.findById(schedule.getTemplateAccountId())
+                    .ifPresent(acc -> info.setAccountName(acc.getName()));
+        }
+        if (schedule.getTemplateToAccountId() != null) {
+            accountRepository.findById(schedule.getTemplateToAccountId())
+                    .ifPresent(acc -> info.setToAccountName(acc.getName()));
+        }
+        if (schedule.getTemplateCategoryId() != null) {
+            categoryRepository.findById(schedule.getTemplateCategoryId())
+                    .ifPresent(cat -> info.setCategoryName(cat.getName()));
+        }
+
+        return info;
+    }
+
+    private ScheduleDetailResponse.TransactionTemplateDetail mapTransactionTemplateDetail(Schedule schedule) {
+        ScheduleDetailResponse.TransactionTemplateDetail detail = ScheduleDetailResponse.TransactionTemplateDetail.builder()
+                .transactionType(schedule.getTemplateTransactionType())
+                .accountId(schedule.getTemplateAccountId())
+                .toAccountId(schedule.getTemplateToAccountId())
+                .amount(schedule.getTemplateAmount() != null ? schedule.getTemplateAmount().toString() : null)
+                .currencyCode(schedule.getTemplateCurrencyCode())
+                .categoryId(schedule.getTemplateCategoryId())
+                .description(schedule.getTemplateDescription())
+                .note(schedule.getTemplateNote())
+                .build();
+
+        // Fetch related entity names
+        if (schedule.getTemplateAccountId() != null) {
+            accountRepository.findById(schedule.getTemplateAccountId())
+                    .ifPresent(acc -> detail.setAccountName(acc.getName()));
+        }
+        if (schedule.getTemplateToAccountId() != null) {
+            accountRepository.findById(schedule.getTemplateToAccountId())
+                    .ifPresent(acc -> detail.setToAccountName(acc.getName()));
+        }
+        if (schedule.getTemplateCategoryId() != null) {
+            categoryRepository.findById(schedule.getTemplateCategoryId())
+                    .ifPresent(cat -> detail.setCategoryName(cat.getName()));
+        }
+
+        return detail;
+    }
+
+    private ScheduleDetailResponse.Statistics mapStatistics(Schedule schedule) {
+        Long pendingCount = occurrenceRepository.countByScheduleIdAndStatus(
+                schedule.getId(),
+                OccurrenceStatus.PENDING
+        );
+
+        String totalAmount = null;
+        if (schedule.isTransaction() && schedule.getTemplateAmount() != null) {
+            BigDecimal total = schedule.getTemplateAmount()
+                    .multiply(BigDecimal.valueOf(schedule.getExecutedCount()));
+            totalAmount = total.toString();
+        }
+
+        return ScheduleDetailResponse.Statistics.builder()
+                .totalOccurrences(schedule.getTotalOccurrences())
+                .executed(schedule.getExecutedCount())
+                .skipped(schedule.getSkippedCount())
+                .pending(pendingCount.intValue())
+                .totalAmount(totalAmount)
+                .build();
+    }
+
+    private ScheduleDetailResponse.OccurrenceHistoryItem mapOccurrenceToHistoryItem(ScheduleOccurrence occurrence) {
+        return ScheduleDetailResponse.OccurrenceHistoryItem.builder()
+                .id(occurrence.getId())
+                .scheduledDate(occurrence.getScheduledDate())
+                .status(occurrence.getStatus().name())
+                .transactionId(occurrence.getTransactionId())
+                .executedAt(occurrence.getExecutedAt())
+                .skipReason(occurrence.getSkipReason())
+                .skippedAt(occurrence.getSkippedAt())
+                .failureReason(occurrence.getFailureReason())
+                .failedAt(occurrence.getFailedAt())
+                .build();
     }
 }
