@@ -511,12 +511,6 @@ export function DebtManagementScreen({ onNotify }: Props) {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Tabs Loại nợ */}
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
           <div className="inline-flex rounded-full border border-[#E2E8F0] bg-white p-1 text-xs font-bold shadow-2xs dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
@@ -1065,10 +1059,654 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                   Hủy
                 </button>
                 <button
+                  type="submit"
+                  disabled={isSubmittingCreate}
+                  className="h-10 rounded-xl bg-[#007F53] px-5 text-xs font-bold text-white hover:bg-[#009663] disabled:opacity-50"
+                >
+                  {isSubmittingCreate ? 'Đang tạo...' : 'Lưu khoản nợ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+      {/* MODAL CHI TIẾT KHOẢN NỢ & LỊCH TRẢ */}
+      {selectedDebtDetail && (
+        <div className="modal-backdrop">
+          <div className="modal-box max-w-lg max-h-[90vh] overflow-y-auto no-scrollbar">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <span className={`debt-type-badge-icon ${selectedDebtDetail.debt_type === 'BORROWING' ? 'borrowing' : 'lending'}`}>
+                  <FinanceIcon name={selectedDebtDetail.debt_type === 'BORROWING' ? 'expense' : 'income'} size={15} />
+                </span>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94a3b8]">
+                    {selectedDebtDetail.debt_type === 'BORROWING' ? 'Chi tiết khoản đi vay' : 'Chi tiết khoản cho vay'}
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0F172A]">
+                    {selectedDebtDetail.debt_type === 'BORROWING' ? selectedDebtDetail.creditor_name : selectedDebtDetail.debtor_name}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDebtDetail(null);
+                  setDebtSchedule(null);
+                }}
+                className="text-gray-400 hover:text-gray-700 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Thẻ tóm tắt số tiền */}
+              <div className="rounded-2xl bg-gray-50 p-4 border border-gray-200 space-y-2.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-600">Tổng nợ ban đầu:</span>
+                  <strong className="text-base font-bold text-[#0F172A]">{formatCurrency(selectedDebtDetail.principal_amount)}</strong>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-600">Đã thanh toán:</span>
+                  <strong className="text-emerald-700 font-bold">{formatCurrency(selectedDebtDetail.paid_amount)}</strong>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-gray-600">Còn lại cần trả:</span>
+                  <strong className="text-rose-700 font-bold text-sm">{formatCurrency(selectedDebtDetail.remaining_amount)}</strong>
+                </div>
+                <div className="pt-1">
+                  <ProgressBar
+                    percent={selectedDebtDetail.percentage_paid || 0}
+                    colorClass={selectedDebtDetail.debt_type === 'BORROWING' ? 'borrowing' : 'lending'}
+                  />
+                </div>
+              </div>
+
+              {/* Thông tin hẹn trả và chu kỳ */}
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 bg-white rounded-xl border border-gray-100">
+                  <span className="text-gray-500">Chu kỳ trả:</span>
+                  <p className="font-bold text-[#0F172A]">
+                    {(() => {
+                      const freq = selectedDebtDetail.payment_frequency;
+                      const periodicAmt = selectedDebtDetail.payment_amount || selectedDebtDetail.monthly_payment || 0;
+                      const totalPrincipal = selectedDebtDetail.principal_amount || 0;
+                      const count = (periodicAmt > 0 && totalPrincipal > 0)
+                        ? Math.max(1, Math.round(totalPrincipal / periodicAmt))
+                        : 1;
+
+                      if (freq && freq !== 'ONE_TIME') {
+                        const baseDateStr = selectedDebtDetail.next_payment_date || selectedDebtDetail.start_date || selectedDebtDetail.due_date;
+                        let schedulePatternText = freq === 'WEEKLY' ? 'Hàng tuần' : freq === 'QUARTERLY' ? 'Hàng quý' : 'Hàng tháng';
+                        if (baseDateStr) {
+                          const isoMatch = String(baseDateStr).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+                          if (isoMatch) {
+                            const d = parseInt(isoMatch[3], 10);
+                            const m = parseInt(isoMatch[2], 10);
+                            const y = parseInt(isoMatch[1], 10);
+                            if (freq === 'WEEKLY') {
+                              const dowNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+                              const dow = new Date(y, m - 1, d).getDay();
+                              schedulePatternText = `${dowNames[dow]} hàng tuần`;
+                            } else if (freq === 'QUARTERLY') {
+                              schedulePatternText = `Ngày ${d} hàng quý`;
+                            } else {
+                              schedulePatternText = `Ngày ${d} hàng tháng`;
+                            }
+                          }
+                        }
+                        return `${count} kỳ - ${schedulePatternText}`;
+                      }
+                      return 'Trả một lần';
+                    })()}
+                  </p>
+                  {selectedDebtDetail.payment_amount ? (
+                    <span className="text-[11px] text-emerald-800 font-semibold">
+                      {formatCurrency(selectedDebtDetail.payment_amount)} / kỳ
+                    </span>
+                  ) : null}
+                </div>
+                <div className="p-3 bg-white rounded-xl border border-gray-100">
+                  <span className="text-gray-500">Hạn thanh toán:</span>
+                  <p className="font-bold text-[#0F172A]">{formatDate(selectedDebtDetail.due_date, 'Không thời hạn')}</p>
+                </div>
+              </div>
+
+              {/* Lịch trình các kỳ trả nợ dự kiến */}
+              {isLoadingSchedule ? (
+                <div className="py-4 text-center text-xs text-gray-500">
+                  <FinanceIcon name="refresh" size={16} className="animate-spin inline-block mr-1.5 text-[#007F53]" />
+                  <span>Đang tải kế hoạch trả nợ...</span>
+                </div>
+              ) : (() => {
+                const freq = selectedDebtDetail.payment_frequency;
+                const periodicAmt = selectedDebtDetail.payment_amount || selectedDebtDetail.monthly_payment || 0;
+                const totalPrincipal = selectedDebtDetail.principal_amount || 0;
+                const totalPaid = selectedDebtDetail.paid_amount || 0;
+                const count = (periodicAmt > 0 && totalPrincipal > 0)
+                  ? Math.max(1, Math.round(totalPrincipal / periodicAmt))
+                  : 1;
+
+                if (!freq || freq === 'ONE_TIME') return null;
+
+                const baseDateStr = selectedDebtDetail.next_payment_date || selectedDebtDetail.start_date || selectedDebtDetail.due_date;
+                let scheduleList: Array<{
+                  payment_number: number;
+                  due_date: string;
+                  amount: number;
+                  remaining_after: number;
+                  status: string;
+                }> = [];
+
+                let rem = totalPrincipal;
+                for (let i = 1; i <= count; i++) {
+                  const threshold = periodicAmt * (i - 0.1);
+                  const isPaid = totalPaid >= threshold || selectedDebtDetail.remaining_amount <= 0;
+                  const dueStr = computeInstallmentDate(baseDateStr, i, freq);
+                  rem = Math.max(0, rem - periodicAmt);
+
+                  // Kiểm tra quá hạn
+                  let status = isPaid ? 'PAID' : 'PENDING';
+                  if (!isPaid && dueStr) {
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    if (dueStr < todayStr) status = 'OVERDUE';
+                  }
+
+                  scheduleList.push({
+                    payment_number: i,
+                    due_date: dueStr,
+                    amount: periodicAmt,
+                    remaining_after: rem,
+                    status,
+                  });
+                }
+
+                if (scheduleList.length === 0) return null;
+
+                const completedCount = scheduleList.filter((it) => it.status === 'PAID').length;
+
+                return (
+                  <div className="pt-2 border-t border-gray-100">
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-xs font-bold text-[#0F172A]">Lịch trình trả nợ theo kỳ ({scheduleList.length} kỳ)</h4>
+                      <span className="text-[11px] text-[#64748B]">
+                        Đã trả {completedCount} / {scheduleList.length} kỳ
+                      </span>
+                    </div>
+                    {/* Chỉ hiện 3 kỳ, từ 4 kỳ trở lên dùng thanh trượt */}
+                    <div className="space-y-1.5 max-h-[175px] overflow-y-auto pr-1 custom-scrollbar">
+                      {scheduleList.map((item) => (
+                        <div
+                          key={item.payment_number}
+                          className={`flex items-center justify-between p-2 rounded-xl text-xs border ${item.status === 'PAID'
+                            ? 'bg-emerald-50/50 border-emerald-100 text-emerald-800'
+                            : item.status === 'OVERDUE'
+                              ? 'bg-rose-50/50 border-rose-100 text-rose-800'
+                              : 'bg-gray-50 border-gray-100 text-gray-800'
+                            }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="grid size-5 place-items-center rounded-full bg-white text-[10px] font-bold shadow-xs">
+                              {item.payment_number}
+                            </span>
+                            <div>
+                              <span className="font-semibold">Hạn: {formatDate(item.due_date)}</span>
+                              <span className="text-[10px] text-gray-500 block">
+                                Còn lại sau kỳ: {formatCurrency(item.remaining_after)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <strong className="block">{formatCurrency(item.amount)}</strong>
+                            <span className={`text-[10px] font-bold ${item.status === 'PAID' ? 'text-emerald-700' : item.status === 'OVERDUE' ? 'text-rose-600' : 'text-gray-500'
+                              }`}>
+                              {item.status === 'PAID' ? 'Đã trả ✓' : item.status === 'OVERDUE' ? 'Quá hạn ⚠' : 'Chưa trả'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Nút hành động: Sửa khoản nợ, Trả nợ & Xóa - Chia đều 3 cột bằng nhau */}
+              <div className="grid grid-cols-3 gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const debtName = selectedDebtDetail.debt_type === 'BORROWING'
+                      ? (selectedDebtDetail.creditor_name || 'Khoản đi vay')
+                      : (selectedDebtDetail.debtor_name || 'Khoản cho vay');
+                    handleRequestDeleteDebt(selectedDebtDetail.id, debtName);
+                  }}
+                  className="h-10 w-full rounded-xl border border-rose-200 bg-rose-50/50 text-rose-600 text-xs font-bold hover:bg-rose-100 transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                  <FinanceIcon name="trash" size={14} />
+                  <span>Xóa nợ</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenEditModal}
+                  className="h-10 w-full rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                  <FinanceIcon name="edit" size={14} />
+                  <span>Sửa khoản nợ</span>
+                </button>
+
+                {!(selectedDebtDetail.status === 'PAID_OFF' || selectedDebtDetail.status === 'PAID' || selectedDebtDetail.remaining_amount <= 0) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const freq = selectedDebtDetail.payment_frequency;
+                      const periodicAmt = selectedDebtDetail.payment_amount || selectedDebtDetail.monthly_payment || 0;
+                      const totalPrincipal = selectedDebtDetail.principal_amount || 0;
+                      const totalPaid = selectedDebtDetail.paid_amount || 0;
+                      const count = (periodicAmt > 0 && totalPrincipal > 0)
+                        ? Math.max(1, Math.round(totalPrincipal / periodicAmt))
+                        : 1;
+
+                      let targetPeriodNum: number | null = null;
+                      let targetDueDate: string = new Date().toISOString().split('T')[0];
+                      let targetAmount = selectedDebtDetail.remaining_amount || 0;
+
+                      if (freq && freq !== 'ONE_TIME' && count > 1) {
+                        const baseDateStr = selectedDebtDetail.next_payment_date || selectedDebtDetail.start_date || selectedDebtDetail.due_date;
+                        for (let i = 1; i <= count; i++) {
+                          const threshold = periodicAmt * (i - 0.1);
+                          const isPaid = totalPaid >= threshold;
+                          if (!isPaid) {
+                            targetPeriodNum = i;
+                            targetDueDate = computeInstallmentDate(baseDateStr, i, freq);
+                            targetAmount = Math.min(periodicAmt, selectedDebtDetail.remaining_amount);
+                            break;
+                          }
+                        }
+                      }
+
+                      setSelectedPeriodNumber(targetPeriodNum);
+                      setPaymentAmount(String(targetAmount || ''));
+                      setPaymentDate(targetDueDate);
+                      const noteText = targetPeriodNum
+                        ? (selectedDebtDetail.debt_type === 'BORROWING' ? `Trả nợ kỳ ${targetPeriodNum}` : `Thu nợ kỳ ${targetPeriodNum}`)
+                        : (selectedDebtDetail.debt_type === 'BORROWING' ? 'Trả nợ' : 'Thu nợ');
+                      setPaymentNote(noteText);
+                      setIsPaymentModalOpen(true);
+                    }}
+                    className="h-10 w-full rounded-xl bg-[#007F53] text-white text-xs font-bold hover:bg-[#009663] shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <FinanceIcon name="wallet" size={15} />
+                    <span>{selectedDebtDetail.debt_type === 'BORROWING' ? 'Trả nợ' : 'Thu nợ'}</span>
+                  </button>
+                ) : (
+                  <div className="h-10 w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200 shadow-xs">
+                    <span>✓ Đã trả hết</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Lịch sử các lần thanh toán */}
+              <div className="pt-3 border-t border-gray-100">
+                <h4 className="text-xs font-bold text-[#0F172A] mb-2">Lịch sử thanh toán thực tế ({selectedDebtDetail.payment_history?.length || 0})</h4>
+                {(!selectedDebtDetail.payment_history || selectedDebtDetail.payment_history.length === 0) ? (
+                  <p className="text-xs text-gray-500 italic py-3 text-center">Chưa có lần trả nợ nào được ghi nhận</p>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {selectedDebtDetail.payment_history.map((pm) => (
+                      <div key={pm.id} className="py-2.5 flex items-center justify-between text-xs">
+                        <div>
+                          <p className="font-bold text-[#0F172A]">{formatCurrency(pm.amount)}</p>
+                          <span className="text-[11px] text-gray-500">{formatDate(pm.payment_date)} {pm.note ? `· ${pm.note}` : ''}</span>
+                        </div>
+                        <span className="text-emerald-700 font-semibold text-[11px]">Đã trả ✓</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TRẢ NỢ */}
+      {isPaymentModalOpen && selectedDebtDetail && (
+        <div className="modal-backdrop">
+          <div className="modal-box max-w-md">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base font-bold text-[#0F172A]">
+                  {selectedDebtDetail.debt_type === 'BORROWING' ? 'Ghi nhận Trả nợ' : 'Ghi nhận Thu nợ'}
+                </h3>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {selectedDebtDetail.debt_type === 'BORROWING'
+                    ? `Thanh toán khoản tiền bạn đã vay từ ${selectedDebtDetail.creditor_name || 'người cho vay'}`
+                    : `Thu hồi tiền bạn đã cho ${selectedDebtDetail.debtor_name || 'người vay'} mượn`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPaymentModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handlePaymentSubmit} className="mt-4 space-y-3.5">
+              {/* Chọn kỳ thanh toán (Gợi ý nhanh theo từng kỳ) */}
+              {(() => {
+                const freq = selectedDebtDetail.payment_frequency;
+                const periodicAmt = selectedDebtDetail.payment_amount || selectedDebtDetail.monthly_payment || 0;
+                const totalPrincipal = selectedDebtDetail.principal_amount || 0;
+                const totalPaid = selectedDebtDetail.paid_amount || 0;
+                const count = (periodicAmt > 0 && totalPrincipal > 0)
+                  ? Math.max(1, Math.round(totalPrincipal / periodicAmt))
+                  : 1;
+
+                if (!freq || freq === 'ONE_TIME' || count <= 1) return null;
+
+                const baseDateStr = selectedDebtDetail.next_payment_date || selectedDebtDetail.start_date || selectedDebtDetail.due_date;
+                const periods = [];
+                for (let i = 1; i <= count; i++) {
+                  const threshold = periodicAmt * (i - 0.1);
+                  const isPaid = totalPaid >= threshold || selectedDebtDetail.remaining_amount <= 0;
+                  const dStr = computeInstallmentDate(baseDateStr, i, freq);
+                  periods.push({
+                    periodNumber: i,
+                    amount: periodicAmt,
+                    dueDate: dStr,
+                    isPaid,
+                  });
+                }
+
+                return (
+                  <div className="p-3 bg-gray-50/70 rounded-xl border border-gray-100">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-bold text-[#0F172A]">Chọn kỳ thanh toán:</label>
+                      <span className="text-[10px] text-gray-500">Bấm để tự động điền</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 max-h-32 overflow-y-auto pr-1 custom-scrollbar">
+                      {periods.map((p) => {
+                        const isSelected = selectedPeriodNumber === p.periodNumber;
+                        return (
+                          <button
+                            key={p.periodNumber}
+                            type="button"
+                            disabled={p.isPaid}
+                            onClick={() => {
+                              setSelectedPeriodNumber(p.periodNumber);
+                              setPaymentAmount(String(p.amount));
+                              if (p.dueDate) setPaymentDate(p.dueDate);
+                              const noteText = selectedDebtDetail.debt_type === 'BORROWING'
+                                ? `Trả nợ kỳ ${p.periodNumber}`
+                                : `Thu nợ kỳ ${p.periodNumber}`;
+                              setPaymentNote(noteText);
+                            }}
+                            className={`p-2 rounded-xl text-left border transition text-xs ${p.isPaid
+                              ? 'bg-gray-100 border-gray-200 text-gray-400 opacity-60 cursor-not-allowed'
+                              : isSelected
+                                ? 'bg-emerald-50 border-[#007F53] text-[#007F53] ring-1 ring-[#007F53] font-bold shadow-xs'
+                                : 'bg-white border-gray-200 text-gray-800 hover:border-emerald-300 hover:bg-emerald-50/30'
+                              }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold">Kỳ {p.periodNumber}</span>
+                              {p.isPaid && <span className="text-[9px] text-emerald-600 font-bold">✓</span>}
+                            </div>
+                            <span className="text-[11px] block mt-0.5">{formatCurrency(p.amount)}</span>
+                            <span className="text-[9px] text-gray-400 block mt-0.5">
+                              {formatDate(p.dueDate, 'Chưa rõ')}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F172A]">
+                  {selectedDebtDetail.debt_type === 'BORROWING' ? 'Số tiền trả nợ (VND) *' : 'Số tiền thu nợ (VND) *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={paymentAmount ? Number(paymentAmount).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => setPaymentAmount(e.target.value.replace(/\D/g, ''))}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs font-bold text-[#007F53] outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F172A]">
+                  {selectedDebtDetail.debt_type === 'BORROWING' ? 'Ngày trả nợ' : 'Ngày thu tiền'}
+                </label>
+                <DatePicker
+                  required
+                  value={paymentDate}
+                  onChange={(val) => setPaymentDate(val)}
+                  className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F172A]">
+                  {selectedDebtDetail.debt_type === 'BORROWING' ? 'Ví / Tài khoản nguồn (Trừ tiền)' : 'Ví / Tài khoản nhận tiền (Cộng tiền)'}
+                </label>
+                <select
+                  value={paymentAccountId}
+                  onChange={(e) => setPaymentAccountId(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs outline-none focus:border-[#007F53]"
+                >
+                  <option value="">Không liên kết ví (Chỉ cập nhật số dư nợ)</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} (Số dư hiện tại: {formatCurrency(acc.balance)})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-gray-500 mt-1">
+                  {selectedDebtDetail.debt_type === 'BORROWING'
+                    ? '💡 Số tiền trả nợ sẽ được trừ trực tiếp khỏi số dư tài khoản này.'
+                    : '💡 Số tiền thu nợ sẽ được cộng trực tiếp vào số dư tài khoản này.'}
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#0F172A]">Ghi chú</label>
+                <input
+                  type="text"
+                  placeholder={selectedDebtDetail.debt_type === 'BORROWING' ? 'Ví dụ: Trả kỳ 1, chuyển khoản Vietcombank...' : 'Ví dụ: Khách trả tiền mặt, nhận chuyển khoản...'}
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsPaymentModalOpen(false)}
+                  className="h-10 rounded-xl bg-gray-100 px-4 text-xs font-bold text-gray-700 hover:bg-gray-200"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingPayment}
+                  className="h-10 rounded-xl bg-[#007F53] px-5 text-xs font-bold text-white hover:bg-[#009663] disabled:opacity-50"
+                >
+                  {isSubmittingPayment
+                    ? 'Đang lưu...'
+                    : selectedDebtDetail.debt_type === 'BORROWING'
+                      ? 'Xác nhận trả nợ'
+                      : 'Xác nhận thu nợ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL SỬA KHOẢN NỢ (ĐỒNG BỘ HOÀN TOÀN VỚI BẢN APP) */}
+      {isEditModalOpen && selectedDebtDetail && (
+        <div className="modal-backdrop">
+          <div className="modal-box max-w-lg max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 place-items-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200">
+                  <FinanceIcon name="edit" size={16} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Sửa khoản nợ</h3>
+                  <p className="text-[11px] text-[#64748B]">
+                    {selectedDebtDetail.debt_type === 'BORROWING' ? 'Chỉnh sửa thông tin khoản đi vay' : 'Chỉnh sửa thông tin khoản cho vay'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 text-lg font-bold p-1 leading-none cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditDebt} className="mt-4 space-y-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                  {selectedDebtDetail.debt_type === 'BORROWING' ? 'Tên khoản vay / Người cho vay *' : 'Tên khoản vay / Người vay *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ví dụ: Vay mua xe, Trả góp laptop, Vay anh Long..."
+                  value={editCounterpartyName}
+                  onChange={(e) => setEditCounterpartyName(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs font-medium text-[#0F172A] outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                  Số điện thoại liên hệ
+                </label>
+                <input
+                  type="tel"
+                  placeholder="0987654321..."
+                  value={editPartnerPhone}
+                  onChange={(e) => setEditPartnerPhone(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                  Tổng số tiền nợ (VNĐ) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Nhập tổng số tiền..."
+                  value={editPrincipal ? Number(editPrincipal).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => setEditPrincipal(e.target.value.replace(/\D/g, ''))}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs font-bold text-[#007F53] outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Ngày bắt đầu
+                  </label>
+                  <DatePicker
+                    value={editStartDate}
+                    onChange={(val) => setEditStartDate(val)}
+                    className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs outline-none focus:border-[#007F53]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                    Hạn thanh toán
+                  </label>
+                  <DatePicker
+                    value={editDueDate}
+                    onChange={(val) => setEditDueDate(val)}
+                    className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs outline-none focus:border-[#007F53]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                  Tài khoản / Ví liên kết
+                </label>
+                <select
+                  value={editAccountId}
+                  onChange={(e) => setEditAccountId(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs outline-none focus:border-[#007F53]"
+                >
+                  <option value="">Không gắn tài khoản (Chỉ gửi nhắc nợ)</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} (Số dư: {formatCurrency(acc.balance)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-gray-700">
+                  Ghi chú / Thỏa thuận
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ví dụ: Vay mua đồ, thỏa thuận trả trước..."
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-gray-200 px-3 text-xs outline-none focus:border-[#007F53]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="h-10 rounded-xl bg-gray-100 px-4 text-xs font-bold text-gray-700 hover:bg-gray-200 transition cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingEdit}
+                  className="h-10 rounded-xl bg-[#007F53] px-5 text-xs font-bold text-white hover:bg-[#009663] disabled:opacity-50 transition cursor-pointer shadow-sm"
+                >
+                  {isSubmittingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP XÁC NHẬN XÓA KHOẢN NỢ TỰ TẠO (CUSTOM MODAL ĐẸP MẮT) */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(debtToDelete)}
+        title="Xác nhận xóa khoản nợ?"
+        subtitle="Hành động này không thể hoàn tác"
+        itemName={debtToDelete?.name}
+        itemTypeLabel="Khoản nợ"
+        message={debtToDelete ? `Bạn có chắc chắn muốn xóa vĩnh viễn khoản nợ "${debtToDelete.name}" khỏi sổ theo dõi không?` : ''}
+        isDeleting={isDeletingDebt}
+        onConfirm={confirmDeleteDebt}
+        onClose={() => setDebtToDelete(null)}
+      />
+    </div>
+  );
+}

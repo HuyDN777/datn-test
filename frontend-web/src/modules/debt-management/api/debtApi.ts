@@ -57,12 +57,6 @@ export interface DebtDetailResponse {
   debtor_phone?: string;
   debtor_email?: string;
   principal_amount: number;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   paid_amount: number;
   remaining_amount: number;
   percentage_paid: number;
@@ -127,10 +121,79 @@ export interface DebtScheduleItem {
   amount: number;
   principal: number;
   interest: number;
+  remaining_after: number;
+  status: 'PAID' | 'PENDING' | 'OVERDUE';
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+export interface DebtScheduleResponse {
+  debt: {
+    id: number;
+    creditor_name: string;
+    principal_amount: number;
+  };
+  schedule: DebtScheduleItem[];
+  summary: {
+    total_payments: number;
+    completed_payments: number;
+    total_to_pay: number;
+    total_principal: number;
+    total_interest: number;
+  };
+}
+
+export const debtApi = {
+  // Lấy danh sách khoản nợ kèm tổng quan
+  getDebts: async (debtType?: DebtType, status?: DebtStatus): Promise<DebtListResponse> => {
+    const params: Record<string, string> = {};
+    if (debtType) params.debt_type = debtType;
+    if (status) params.status = status;
+    return fetchWithCache(
+      `debts:list:${stableSerializeParams(params)}`,
+      async () => {
+        const res = await api.get('/debts', { params });
+        return res.data?.data || { debts: [], summary: { total_borrowing: 0, total_lending: 0, net_debt: 0 } };
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 60_000 }
+    );
+  },
+
+  // Chi tiết 1 khoản nợ
+  getDebtById: async (id: number): Promise<DebtDetailResponse> => {
+    const res = await api.get(`/debts/${id}`);
+    return res.data?.data;
+  },
+
+  // Lấy kế hoạch trả nợ dự kiến theo kỳ
+  getDebtSchedule: async (id: number): Promise<DebtScheduleResponse> => {
+    const res = await api.get(`/debts/${id}/schedule`);
+    return res.data?.data;
+  },
+
+  // Tạo khoản nợ mới
+  createDebt: async (payload: CreateDebtPayload) => {
+    const res = await api.post('/debts', payload);
+    invalidateQueryCache('debts:');
+    return res.data;
+  },
+
+  // Cập nhật khoản nợ
+  updateDebt: async (id: number, payload: Partial<CreateDebtPayload>) => {
+    const res = await api.put(`/debts/${id}`, payload);
+    invalidateQueryCache('debts:');
+    return res.data;
+  },
+
+  // Xóa khoản nợ
+  deleteDebt: async (id: number) => {
+    const res = await api.delete(`/debts/${id}`);
+    invalidateQueryCache('debts:');
+    return res.data;
+  },
+
+  // Ghi nhận thanh toán / trả nợ
+  recordPayment: async (id: number, payload: RecordPaymentPayload) => {
+    const res = await api.post(`/debts/${id}/payments`, payload);
+    invalidateQueryCache(['debts:', 'accounts:', 'transactions:']);
+    return res.data;
+  },
 };
