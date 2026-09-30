@@ -1,0 +1,424 @@
+.debt-page-container {
+  margin: 0 auto;
+}
+
+@media (max-width: 768px) {
+  .debt-page-container {
+    padding: 14px 12px 90px !important;
+  }
+
+  .debt-stats-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .debt-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .debt-filter-bar > div {
+    width: 100%;
+  }
+
+  .debt-filter-bar button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+.debt-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.debt-stat-card {
+  padding: 20px;
+  border-radius: 20px;
+  border-width: 1px;
+  border-style: solid;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+/* Thẻ thống kê Đi vay ở giao diện sáng - Dùng màu #e11d48 theo Quản lý ví */
+html:not(.dark) .debt-stat-card.border-rose-200 {
+  background: #fff5f6 !important;
+  border-color: #fbdad8 !important;
+}
+
+html:not(.dark) .debt-stat-card.border-rose-200 p,
+html:not(.dark) .debt-stat-card.border-rose-200 span.text-\[\#e11d48\] {
+  color: #e11d48 !important; /* Chuẩn màu đỏ quản lý ví */
+}
+
+html:not(.dark) .debt-stat-card.border-rose-200 .bg-rose-100 {
+  background-color: #ffe4e6 !important;
+  color: #e11d48 !important;
+}
+
+.debt-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid #E2E8F0;
+}
+
+html:not(.dark) .debt-filter-bar button.text-rose-700 {
+  color: #ef4444 !important; /* Đỏ tươi ở tab Đi vay giao diện sáng */
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-box {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  border: 1px solid #E2E8F0;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+.debt-type-badge-icon {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.debt-type-badge-icon.borrowing {
+  background-color: #fff1f2; /* bg-rose-50 chuẩn quản lý ví */
+  color: #e11d48; /* #e11d48 chuẩn quản lý ví */
+  border: 1px solid #ffe4e6; /* border-rose-100 */
+}
+
+.debt-type-badge-icon.lending {
+  background-color: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.debt-type-label {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.debt-type-label.borrowing {
+  color: #e11d48; /* Chuẩn quản lý ví */
+}
+
+.debt-type-label.lending {
+  color: #007F53;
+}
+
+/* Thanh tiến độ - Giao diện sáng (Light Mode) */
+.debt-progress-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: #F1F5F9;
+  border: 1px solid #E2E8F0;
+}
+
+.debt-progress-bar {
+  height: 100%;
+  border-radius: 9999px;
+  transition: all 0.5s ease;
+}
+
+.debt-progress-bar.borrowing {
+  background-color: #f43f5e; /* Màu accent #f43f5e chuẩn quản lý ví */
+}
+
+.debt-progress-bar.lending {
+  background-color: #059669; /* Xanh ngọc tươi sáng */
+}
+
+/* Nhãn và giá trị thông tin trong thẻ nợ (Giao diện sáng) */
+.debt-field-label {
+  color: #475569 !important; /* Xám than đậm đà, rõ nét 100%, không bị mờ */
+  font-weight: 500;
+}
+
+.debt-field-value {
+  color: #0f172a !important; /* Đen đậm rõ ràng */
+  font-weight: 700;
+}
+
+/* Số tiền nợ nổi bật */
+.debt-amount-highlight {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.debt-amount-highlight.borrowing {
+  color: #e11d48 !important; /* Chuẩn quản lý ví text-[#e11d48] */
+}
+
+.debt-amount-highlight.lending {
+  color: #059669 !important; /* Xanh ngọc Finora tươi tắn */
+}
+
+/* Modal chi tiết khoản nợ ở giao diện sáng */
+.modal-box strong.text-rose-700 {
+  color: #e11d48 !important;
+}
+
+.modal-box button.text-rose-700 {
+  color: #e11d48 !important;
+}
+
+.modal-box button.border-rose-200 {
+  border-color: #fecdd3 !important;
+  color: #e11d48 !important;
+}
+
+.modal-box button.border-rose-200:hover {
+  background-color: #fff1f2 !important;
+}
+
+/* Footer thẻ nợ - Giao diện sáng (Light Mode) */
+.debt-card-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f4f2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.debt-card-footer-due {
+  color: #64748b; /* Xám than rõ ràng, không bị mờ bay chữ */
+}
+
+.debt-card-footer-due strong {
+  color: #0f172a; /* Đen đậm rõ nét */
+  font-weight: 700;
+}
+
+.debt-card-footer-action {
+  font-weight: 700;
+  color: #007F53;
+  transition: all 0.15s ease;
+}
+
+.debt-card-footer-action:hover {
+  text-decoration: underline;
+  color: #009663;
+}
+
+/* ========================================================
+   DARK MODE FINORA LUXURY FINTECH STYLE
+   ======================================================== */
+html.dark .debt-page-container {
+  color: #F8FAFC;
+}
+
+/* Thẻ thống kê 2 cột Dark Mode */
+html.dark .debt-stat-card {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+html.dark .debt-stat-card.border-rose-200 {
+  background: linear-gradient(145deg, rgba(80, 7, 26, 0.4) 0%, rgba(13, 24, 37, 0.9) 100%) !important;
+  border-color: rgba(159, 18, 57, 0.3) !important;
+}
+
+html.dark .debt-stat-card.border-rose-200 p,
+html.dark .debt-stat-card.border-rose-200 span.text-\[\#e11d48\] {
+  color: #fb7185 !important;
+}
+
+html.dark .debt-stat-card.border-rose-200 .bg-rose-100 {
+  background-color: rgba(225, 29, 72, 0.25) !important;
+  color: #fb7185 !important;
+}
+
+html.dark .debt-stat-card.border-emerald-200 {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.1) 0%, rgba(13, 33, 48, 0.8) 100%) !important;
+  border-color: rgba(16, 185, 129, 0.25) !important;
+}
+
+html.dark .debt-stat-card.border-emerald-200 p,
+html.dark .debt-stat-card.border-emerald-200 span.text-emerald-800 {
+  color: #34d399 !important;
+}
+
+html.dark .debt-stat-card.border-emerald-200 .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #10b981 !important;
+}
+
+html.dark .debt-stat-card span.text-\[\#718579\] {
+  color: #94a3b8 !important;
+}
+
+/* Thanh bộ lọc & Tabs */
+html.dark .debt-filter-bar {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+}
+
+html.dark .debt-filter-bar .bg-gray-100 {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .debt-filter-bar button.bg-white {
+  background-color: #1E293B !important;
+  color: #ffffff !important;
+}
+
+html.dark .debt-filter-bar button.text-gray-600 {
+  color: #94a3b8 !important;
+}
+html.dark .debt-filter-bar button.text-gray-600:hover {
+  color: #f1f5f9 !important;
+}
+
+html.dark .debt-filter-bar button.text-rose-700 {
+  color: #fb7185 !important;
+}
+
+html.dark .debt-filter-bar select {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+/* Thẻ nợ trong danh sách chính */
+html.dark .group.relative.cursor-pointer.rounded-2xl {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl:hover {
+  border-color: #059669 !important;
+  box-shadow: 0 8px 24px rgba(5, 150, 105, 0.15) !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl .border-gray-100 {
+  border-color: #1E293B !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl h4.text-\[\#14261e\],
+html.dark .group.relative.cursor-pointer.rounded-2xl strong.text-\[\#14261e\],
+html.dark .group.relative.cursor-pointer.rounded-2xl span.text-\[\#14261e\] {
+  color: #f1f5f9 !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl span.text-\[\#718579\] {
+  color: #94a3b8 !important;
+}
+
+/* Badge Icon thẻ nợ trong Dark Mode - Đỏ chuẩn FinTech, sáng rõ vừa vặn */
+html.dark .debt-type-badge-icon.borrowing {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  color: #f43f5e !important;
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+
+html.dark .debt-type-badge-icon.lending {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #34d399 !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark .debt-type-label.borrowing {
+  color: #f43f5e !important; /* Đỏ tươi tắn vừa phải, không bị thâm đậm */
+}
+
+html.dark .debt-type-label.lending {
+  color: #34d399 !important;
+}
+
+/* Thanh tiến độ - Giao diện tối (Dark Mode) */
+html.dark .debt-progress-track {
+  background-color: #111827 !important;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+html.dark .debt-progress-bar.borrowing {
+  background-color: #e11d48 !important; /* Màu đỏ rõ nét, không bị tối đen như #9f1239 */
+}
+
+html.dark .debt-progress-bar.lending {
+  background-color: #34d399 !important;
+}
+
+/* Thông tin thẻ nợ trong Dark Mode */
+html.dark .debt-field-label {
+  color: #94A3B8 !important;
+}
+
+html.dark .debt-field-value {
+  color: #f1f5f9 !important;
+}
+
+html.dark .debt-amount-highlight.borrowing {
+  color: #f43f5e !important; /* Đỏ sáng rõ, đọc rõ số tiền */
+}
+
+html.dark .debt-amount-highlight.lending {
+  color: #34d399 !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.2) !important;
+  color: #fde68a !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+}
+
+
+html.dark .group.relative.cursor-pointer.rounded-2xl strong.text-rose-700,
+html.dark .group.relative.cursor-pointer.rounded-2xl strong.text-rose-600 {
+  color: #f43f5e !important;
+}
+
+html.dark .group.relative.cursor-pointer.rounded-2xl strong.text-\[\#07543f\] {
+  color: #34d399 !important;
+
+/* [WIP] Style tam thoi cho giao dien desktop */
+.temp-dev-container {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
