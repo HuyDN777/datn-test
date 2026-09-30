@@ -60,12 +60,6 @@ export interface ScheduleDetail {
   id: number;
   schedule_type: ScheduleType;
   name: string;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   recurrence_rule: string;
   recurrence_text: string;
   start_date: string;
@@ -132,10 +126,83 @@ export const scheduleApi = {
   getSchedules: async (params?: {
     schedule_type?: string;
     status?: string;
+    search?: string;
+    page?: number;
+    size?: number;
+  }) => {
+    return fetchWithCache(
+      `schedules:list:${stableSerializeParams(params as Record<string, unknown>)}`,
+      async () => {
+        const res = await api.get('/schedules', { params });
+        // Spring Page Response: { content, totalElements, totalPages, number, size }
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 60_000 }
+    );
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  // Chi tiết lịch
+  getScheduleById: async (id: number): Promise<ScheduleDetail> => {
+    const res = await api.get(`/schedules/${id}`);
+    return res.data;
+  },
+
+  // Tạo lịch mới
+  createSchedule: async (payload: CreateSchedulePayload): Promise<ScheduleDetail> => {
+    const res = await api.post('/schedules', payload);
+    invalidateQueryCache('schedules:');
+    return res.data;
+  },
+
+  // Cập nhật lịch
+  updateSchedule: async (id: number, payload: UpdateSchedulePayload): Promise<ScheduleDetail> => {
+    const res = await api.put(`/schedules/${id}`, payload);
+    invalidateQueryCache('schedules:');
+    return res.data;
+  },
+
+  // Xóa lịch
+  deleteSchedule: async (id: number): Promise<void> => {
+    await api.delete(`/schedules/${id}`);
+    invalidateQueryCache('schedules:');
+  },
+
+  // Tạm dừng lịch
+  pauseSchedule: async (id: number, reason?: string): Promise<ScheduleDetail> => {
+    const res = await api.post(`/schedules/${id}/pause`, { reason });
+    invalidateQueryCache('schedules:');
+    return res.data;
+  },
+
+  // Tiếp tục lịch
+  resumeSchedule: async (id: number): Promise<ScheduleDetail> => {
+    const res = await api.post(`/schedules/${id}/resume`);
+    invalidateQueryCache('schedules:');
+    return res.data;
+  },
+
+  // Lấy danh sách các lần sắp tới
+  getUpcomingOccurrences: async (id: number, monthsAhead = 3): Promise<UpcomingOccurrencesResponse> => {
+    const res = await api.get(`/schedules/${id}/occurrences`, {
+      params: { months_ahead: monthsAhead }
+    });
+    return res.data;
+  },
+
+  // Bỏ qua 1 lần
+  skipOccurrence: async (scheduleId: number, occId: number, reason?: string) => {
+    const res = await api.post(`/schedules/${scheduleId}/occurrences/${occId}/skip`, { reason });
+    invalidateQueryCache('schedules:');
+    return res.data;
+  },
+
+  // Thực thi sớm 1 lần
+  executeOccurrence: async (scheduleId: number, occId: number, actualAmount?: number, notes?: string) => {
+    const res = await api.post(`/schedules/${scheduleId}/occurrences/${occId}/execute`, {
+      actual_amount: actualAmount,
+      notes,
+    });
+    invalidateQueryCache(['schedules:', 'transactions:', 'accounts:', 'reports:']);
+    return res.data;
+  }
 };
