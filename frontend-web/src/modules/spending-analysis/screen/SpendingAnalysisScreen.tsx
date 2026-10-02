@@ -160,12 +160,6 @@ export function SpendingAnalysisScreen({ onNotify }: Props) {
           {tabs.map((tab) => (
             <button
               key={tab.id}
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
               type="button"
               role="tab"
               aria-selected={activeTab === tab.id}
@@ -339,10 +333,209 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                     <span className="bg-[#007F53]" style={{ width: `${r50.needs_pct}%` }} title="Thiết yếu" />
                     <span className="bg-[#f59e0b]" style={{ width: `${r50.wants_pct}%` }} title="Hưởng thụ" />
                     <span className="bg-[#38bdf8]" style={{ width: `${r50.savings_pct}%` }} title="Tích lũy" />
+                  </div>
+                </article>
+              )}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+              {/* Thẻ 3: Điểm sức khỏe tài chính */}
+              {recommendations && (
+                <article className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-4 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] font-bold tracking-[.6px] text-[#64748B] dark:text-[#94A3B8]">SỨC KHỎE TÀI CHÍNH</span>
+                    <span className="grid size-9 place-items-center rounded-lg bg-[#E6F4EA] dark:bg-[#1F2937] text-[#007F53] dark:text-[#5eead4]">
+                      <FinanceIcon name="shield" size={16} />
+                    </span>
+                  </div>
+                  <strong className="mt-3 block text-[24px] font-semibold text-[#007F53] dark:text-[#34d399]">
+                    {recommendations.health_score}/100
+                  </strong>
+                  <p className="mt-1 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                    Đánh giá: <strong>{recommendations.health_rating}</strong>
+                  </p>
+                  <p className="mt-2 text-[10px] text-[#64748B] dark:text-[#cbd5e1] line-clamp-2">
+                    {recommendations.overall_advice}
+                  </p>
+                </article>
+              )}
+            </section>
+          </>
+        )}
+
+        {/* TAB 2: CƠ CẤU DANH MỤC THỰC TẾ */}
+        {activeTab === 'spending' && (
+          <section className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-4 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)] sm:p-5">
+            <header className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#1a3449] pb-3">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#0F172A] dark:text-[#f8fafc]">
+                <span className="grid size-8 place-items-center rounded-lg bg-[#E6F4EA] dark:bg-[#1F2937] text-[#007F53] dark:text-[#5eead4]">
+                  <FinanceIcon name="chart" size={15} />
+                </span>
+                Phân bổ chi tiêu theo danh mục thực tế
+              </h2>
+              <span className="text-[10px] text-[#94A3B8] dark:text-[#94A3B8]">Dữ liệu thật trích xuất từ database</span>
+            </header>
+
+            {profile?.top_categories && profile.top_categories.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {profile.top_categories.map((cat, idx) => {
+                  const catName = cat.category_name || (cat as any).category || 'Danh mục'
+                  const catAmount = cat.total_amount ?? (cat as any).amount ?? 0
+                  const catPercent = cat.percentage ?? 0
+                  return (
+                    <article key={cat.category_id || idx} className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111827] p-4 shadow-sm">
+                      <header className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="grid size-9 place-items-center rounded-lg bg-[#F1F5F9] dark:bg-[#1F2937] text-[#007F53] dark:text-[#38bdf8]">
+                            <FinanceIcon name="wallet" size={16} />
+                          </span>
+                          <div>
+                            <h3 className="text-xs font-semibold text-[#334155] dark:text-[#F8FAFC]">{catName}</h3>
+                            <p className="mt-0.5 text-[9px] text-[#94A3B8] dark:text-[#94A3B8]">{catPercent}% tổng chi</p>
+                          </div>
+                        </div>
+                      </header>
+                      <div className="mt-4 flex justify-between text-[11px]">
+                        <span className="text-[#64748B] dark:text-[#94A3B8]">Số tiền đã chi:</span>
+                        <strong className="text-[#334155] dark:text-[#f8fafc]">{formatVND(catAmount)}</strong>
+                      </div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#edf1ee] dark:bg-[#1F2937]">
+                        <span
+                          className="block h-full rounded-full bg-[#007F53] dark:bg-[#10b981]"
+                          style={{ width: `${Math.min(100, catPercent)}%` }}
+                        />
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="rounded-lg bg-[#F8FAFC] dark:bg-[#0B0F19] p-8 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                Chưa có danh mục nào phát sinh giao dịch trong kỳ. Khi bạn thêm giao dịch, AI sẽ tự động phân bổ tại đây!
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: GIAO DỊCH BẤT THƯỜNG (AI ISOLATION FOREST) */}
+        {activeTab === 'anomalies' && (
+          <section className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-4 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)] sm:p-5">
+            <header className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#1a3449] pb-3 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 place-items-center rounded-lg bg-[#fff0e9] dark:bg-[#341816] text-[#b45148]">
+                  <FinanceIcon name="expense" size={17} />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#f8fafc] sm:text-base">
+                    Phát hiện giao dịch bất thường (Isolation Forest)
+                  </h2>
+                  <p className="text-[10px] text-[#94A3B8] dark:text-[#94A3B8]">
+                    Quét toàn bộ lịch sử chi tiêu để phát hiện các giao dịch đột biến về số tiền hoặc thời điểm giờ khuya
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-[#F1F5F9] dark:bg-[#1F2937] px-2.5 py-1 text-[9px] font-semibold text-[#64748B] dark:text-[#cbd5e1]">
+                {anomalies.length} cảnh báo
+              </span>
+            </header>
+
+            {anomalies.length === 0 ? (
+              <div className="flex items-center gap-3 rounded-lg bg-[#E6F4EA] dark:bg-[#1F2937] p-4 text-[#17794f] dark:text-[#5eead4]">
+                <FinanceIcon name="shield" size={18} />
+                <p className="text-xs font-medium">
+                  Hệ thống không phát hiện giao dịch bất thường nào. Tất cả các khoản chi tiêu đều hoàn toàn tự nhiên và an toàn!
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {anomalies.map((a, idx) => (
+                  <div
+                    key={a.transaction_id || idx}
+                    className="flex flex-col justify-between gap-3 rounded-lg border border-[#ead5d2] dark:border-[#4a2220] bg-[#fff8f7] dark:bg-[#1e1312] p-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-[#b45148] px-2 py-0.5 text-[8px] font-bold text-white uppercase">
+                          {a.severity}
+                        </span>
+                        <strong className="text-xs text-[#0F172A] dark:text-[#f8fafc]">
+                          {a.category || 'Chi tiêu'}{a.note ? ` (${a.note})` : ''}: {formatVND(a.amount)}
+                        </strong>
+                        {a.date && <span className="text-[10px] text-[#94A3B8] dark:text-[#94A3B8]">({a.date})</span>}
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#64748B] dark:text-[#cbd5e1]">{a.explanation}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 4: KHUYẾN NGHỊ VÀ GỢI Ý CÁ NHÂN HÓA (AI 5) */}
+        {activeTab === 'recommendations' && (
+          <section className="grid gap-3">
+            <header className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#0F172A] dark:text-[#f8fafc]">
+                <span className="grid size-8 place-items-center rounded-lg bg-[#E6F4EA] dark:bg-[#1F2937] text-[#007F53] dark:text-[#5eead4]">
+                  <FinanceIcon name="spark" size={15} />
+                </span>
+                Gợi ý &amp; Tư vấn tài chính cá nhân hóa từ FinAI
+              </h2>
+              {recommendations?.total_monthly_potential_savings ? (
+                <span className="rounded-full bg-[#E6F4EA] dark:bg-[#1F2937] px-3 py-1 text-[9px] font-semibold text-[#17794f] dark:text-[#5eead4]">
+                  Tiềm năng tiết kiệm: +{formatVND(recommendations.total_monthly_potential_savings)}/tháng
+                </span>
+              ) : null}
+            </header>
+
+            {recommendations?.recommendations && recommendations.recommendations.length > 0 ? (
+              <div className="grid gap-3 xl:grid-cols-2">
+                {recommendations.recommendations.map((rec, i) => (
+                  <article key={i} className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-4 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-[#E6F4EA] dark:bg-[#1F2937] text-xl">
+                        {rec.icon || '💡'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-xs font-semibold text-[#334155] dark:text-[#f8fafc]">{rec.title}</h3>
+                          {rec.priority && (
+                            <span className="rounded-full bg-[#F1F5F9] dark:bg-[#1F2937] px-2 py-0.5 text-[8px] font-semibold text-[#007F53] dark:text-[#5eead4]">
+                              {rec.priority}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-5 text-[#64748B] dark:text-[#cbd5e1]">{rec.explanation || rec.summary}</p>
+                        {rec.action_steps && rec.action_steps.length > 0 && (
+                          <ul className="mt-2 space-y-1 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                            {rec.action_steps.map((step, sIdx) => (
+                              <li key={sIdx} className="flex items-center gap-1.5">
+                                <span className="size-1 rounded-full bg-[#007F53] dark:bg-[#10b981]" />
+                                {step}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                    {rec.summary && (
+                      <footer className="mt-4 border-t border-[#E2E8F0] dark:border-[#1a3449] pt-3">
+                        <span className="text-[10px] font-medium italic text-[#007F53] dark:text-[#5eead4]">
+                          {rec.summary}
+                        </span>
+                      </footer>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-6 text-center text-xs text-[#64748B] dark:text-[#94A3B8] dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
+                {recommendations?.message || 'Chưa có khuyến nghị mới. FinAI sẽ tiếp tục học thói quen chi tiêu của bạn!'}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+      )}
+    </main>
+  )
+}
