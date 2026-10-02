@@ -29,12 +29,6 @@ export interface MostFrequentCategory {
   name: string;
   count: number;
   totalAmount: number;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 }
 
 export interface SummaryStats {
@@ -69,10 +63,44 @@ export interface ReportFilterParams {
   accountId?: string;
 }
 
+export const reportApi = {
+  // Lấy tổng quan báo cáo theo khoảng thời gian
+  getSummary: async (params: ReportFilterParams): Promise<TransactionSummaryResponse> => {
+    return fetchWithCache(
+      `reports:summary:${stableSerializeParams(params as unknown as Record<string, unknown>)}`,
+      async () => {
+        const res = await api.get<TransactionSummaryResponse>('/transactions/summary', { params });
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 90_000 }
+    );
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  // Lấy xu hướng chi tiêu nhiều tháng (3months, 6months, 1year)
+  getTrends: async (period: '3months' | '6months' | '1year' = '6months', categoryId?: string): Promise<TransactionSummaryResponse> => {
+    return fetchWithCache(
+      `reports:trends:${period}:${categoryId || ''}`,
+      async () => {
+        const res = await api.get<TransactionSummaryResponse>('/transactions/trends', {
+          params: { period, categoryId }
+        });
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 90_000 }
+    );
+  },
+
+  // Lấy cơ cấu chi tiêu theo danh mục
+  getByCategory: async (fromDate: string, toDate: string, transactionType: 'EXPENSE' | 'INCOME' = 'EXPENSE'): Promise<TransactionSummaryResponse> => {
+    return fetchWithCache(
+      `reports:by-category:${fromDate}:${toDate}:${transactionType}`,
+      async () => {
+        const res = await api.get<TransactionSummaryResponse>('/transactions/by-category', {
+          params: { fromDate, toDate, transactionType }
+        });
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 90_000 }
+    );
+  }
 };
