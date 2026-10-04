@@ -104,12 +104,6 @@ export const debtApi = {
           if (!res.ok) return [];
 
           const json = await res.json();
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
           const rawList: any[] = json?.data?.debts || [];
 
           return rawList.map((item: any) => {
@@ -224,10 +218,139 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
   /**
    * Tạo khoản nợ mới (Chuẩn DB & Web)
    */
+  async createDebt(payload: CreateDebtPayload): Promise<{ success: boolean; message?: string; data?: any }> {
+    try {
+      const body = {
+        debt_type: payload.debt_type,
+        creditor_name: payload.creditor_name,
+        creditor_phone: payload.creditor_phone,
+        creditor_email: payload.creditor_email,
+        debtor_name: payload.debtor_name,
+        debtor_phone: payload.debtor_phone,
+        debtor_email: payload.debtor_email,
+        principal_amount: payload.principal_amount,
+        currency_code: payload.currency_code || 'VND', // Backend yêu cầu @NotBlank
+        interest_rate: payload.interest_rate !== undefined ? payload.interest_rate : 0,
+        payment_frequency: payload.payment_frequency || 'ONE_TIME',
+        monthly_payment: payload.monthly_payment,
+        payment_amount: payload.payment_amount,
+        start_date: payload.start_date,
+        due_date: payload.due_date || undefined,
+        next_payment_date: payload.next_payment_date || undefined,
+        account_id: payload.account_id || undefined,
+        note: payload.note || payload.description,
+        description: payload.description || payload.note,
+        reminder_enabled: payload.reminder_enabled ?? true,
+        reminder_days_before: payload.reminder_days_before ?? 1,
+      };
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+      const res = await authFetch(`${API_BASE_URL}/debts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: json?.message || json?.error || 'Không thể tạo khoản nợ',
+        };
+      }
+
+      invalidateMobileQueryCache('debts:');
+      return {
+        success: true,
+        data: json?.data,
+        message: 'Khoản nợ đã được tạo thành công',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || 'Lỗi mạng khi tạo khoản nợ',
+      };
+    }
+  },
+
+  /**
+   * Ghi nhận trả nợ
+   */
+  async recordPayment(debtId: string, payload: RecordDebtPaymentPayload): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/debts/${debtId}/payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: payload.amount,
+          payment_date: payload.payment_date,
+          account_id: payload.account_id || undefined,
+          note: payload.note || 'Thanh toán khoản nợ',
+          create_transaction: true,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          success: false,
+          message: json?.message || 'Không thể ghi nhận thanh toán',
+        };
+      }
+
+      invalidateMobileQueryCache(['debts:', 'accounts:', 'dashboard:', 'transactions:']);
+      return { success: true, message: 'Đã ghi nhận trả nợ thành công' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Lỗi mạng' };
+    }
+  },
+
+  /**
+   * Xóa khoản nợ
+   */
+  async deleteDebt(debtId: string): Promise<boolean> {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/debts/${debtId}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) invalidateMobileQueryCache('debts:');
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Lấy chi tiết 1 khoản nợ (kèm lịch sử thanh toán & kế hoạch kỳ)
+   */
+  async getDebtById(debtId: string): Promise<any | null> {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/debts/${debtId}`);
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json?.data || null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * Cập nhật khoản nợ
+   */
+  async updateDebt(debtId: string, payload: any): Promise<{ success: boolean; message?: string }> {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/debts/${debtId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, message: json?.message || 'Không thể cập nhật khoản nợ' };
+      }
+      invalidateMobileQueryCache('debts:');
+      return { success: true, message: 'Đã cập nhật khoản nợ thành công' };
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Lỗi mạng khi cập nhật khoản nợ' };
+    }
+  },
 };

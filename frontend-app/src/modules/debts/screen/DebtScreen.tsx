@@ -1388,12 +1388,6 @@ export function DebtScreen({ onBack }: DebtScreenProps) {
           </View>
         </ScrollView>
 
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
         {/* MODAL POPUP CHI TIẾT ĐỢT THANH TOÁN (KHI ẤN VÀO DÒNG LỊCH SỬ) */}
         <Modal
           visible={!!selectedPaymentDetail}
@@ -2877,10 +2871,1765 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                             <FinanceIcon name="chevron-down" size={16} color={isDark ? themeColors.accentGreen : "#047857"} />
                           </Pressable>
                         </View>
+                      )}
+                    </View>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                    <View style={styles.inputTwoColsRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.inputSectionLabel, { fontSize: 13, fontWeight: '600', color: '#334155' }, isDark && { color: '#94A3B8' }]}>
+                          SỐ TIỀN MỖI KỲ (VND) <Text style={{ color: '#EF4444' }}>*</Text>
+                        </Text>
+                        <TextInput
+                          value={formPeriodicAmount ? new Intl.NumberFormat('vi-VN').format(parseInt(formPeriodicAmount, 10)) : ''}
+                          onChangeText={handlePeriodicAmountChange}
+                          keyboardType="numeric"
+                          placeholder="Ví dụ: 2.000.000"
+                          placeholderTextColor={isDark ? themeColors.textMuted : "#94A3B8"}
+                          style={[styles.webDateInput, isDark && { backgroundColor: themeColors.surface, borderColor: themeColors.cardBorder, color: themeColors.textPrimary }]}
+                        />
+                      </View>
+
+                      <View style={{ flex: 1 }}>
+                        <AppDatePicker
+                          value={formFirstPaymentDate}
+                          onChange={setFormFirstPaymentDate}
+                          label="NGÀY TRẢ ĐẦU TIÊN"
+                          placeholder="DD/MM/YYYY"
+                        />
+                      </View>
+                    </View>
+
+                    {/* Tổng số tiền nợ tự động tính */}
+                    <View style={[styles.autoCalcTotalBox, isDark && { backgroundColor: 'rgba(52, 211, 153, 0.08)', borderColor: themeColors.cardBorder }]}>
+                      <Text style={[styles.autoCalcLabel, isDark && { color: themeColors.textSecondary }]}>
+                        Tổng số tiền nợ (Tự tính theo số kỳ & tiền kỳ):
+                      </Text>
+                      <Text style={[styles.autoCalcValue, isDark && { color: themeColors.accentGreen }]}>
+                        {formPrincipal ? formatVND(parseInt(formPrincipal, 10)) : '0 đ'}
+                      </Text>
+                      {formPeriodicAmount && (
+                        <Text style={[styles.autoCalcSub, isDark && { color: themeColors.textMuted }]}>
+                          ≈ {formatVND(parseInt(formPeriodicAmount, 10))} × {formInstallmentCount} kỳ
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                )}
+              </View>
+
+              {/* 4. Tự động đồng bộ Lịch tài chính & Tài khoản (Chuẩn Web Dropdown) */}
+              <View style={[styles.webSyncBoxWrap, isDark && { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.cardBorder }]}>
+                <View style={styles.webSyncBoxHeader}>
+                  <FinanceIcon name="calendar" size={16} color={isDark ? themeColors.accentGreen : "#047857"} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.webSyncBoxTitle, isDark && { color: themeColors.textPrimary }]}>Tự động đồng bộ Lịch tài chính</Text>
+                    <Text style={[styles.webSyncBoxSub, isDark && { color: themeColors.textSecondary }]}>Khoản nợ luôn được theo dõi trên lịch để nhắc nhở và quản lý đúng hạn.</Text>
+                  </View>
+                </View>
+
+                <View style={[styles.syncCardDivider, isDark && { backgroundColor: themeColors.cardBorder }]} />
+
+                {/* Dropdown 1: Chọn tài khoản trích nợ tự động */}
+                <View style={{ marginBottom: 12 }}>
+                  <View style={styles.dropdownHeaderWithBadge}>
+                    <Text style={[styles.webBoxLabel, isDark && { color: themeColors.textSecondary }]}>
+                      {formType === 'BORROWING' ? 'Tài khoản trích nợ tự động (Tùy chọn)' : 'Tài khoản nhận tiền tự động (Tùy chọn)'}
+                    </Text>
+                    <Text style={[styles.syncStatusBadge, isDark && { backgroundColor: selectedAccountId ? 'rgba(52, 211, 153, 0.15)' : 'rgba(245, 158, 11, 0.15)', color: selectedAccountId ? themeColors.accentGreen : '#FBBF24', borderColor: themeColors.cardBorder }]}>
+                      {selectedAccountId ? '⚡ Tự động trừ tiền' : '🔔 Chỉ nhắc nhở'}
+                    </Text>
+                  </View>
+
+                  <Pressable
+                    onPress={() => setPickerModalType('ACCOUNT')}
+                    style={[styles.modernSelectDropdown, isDark && { backgroundColor: themeColors.surface, borderColor: themeColors.cardBorder }]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      {(() => {
+                        const selAcc = accounts.find((a) => a.id === selectedAccountId);
+                        if (!selAcc) {
+                          return (
+                            <Text style={[styles.modernSelectText, isDark && { color: themeColors.textSecondary }]} numberOfLines={1}>
+                              Không gắn tài khoản (Chỉ gửi thông báo nhắc nợ)
+                            </Text>
+                          );
+                        }
+                        return (
+                          <>
+                            <AccountBadge account={selAcc} size={22} />
+                            <Text style={[styles.modernSelectText, isDark && { color: themeColors.textPrimary }]} numberOfLines={1}>
+                              {selAcc.name} (Số dư: {formatVND(selAcc.balance)})
+                            </Text>
+                          </>
+                        );
+                      })()}
+                    </View>
+                    <FinanceIcon name="chevron-down" size={16} color={isDark ? themeColors.accentGreen : "#047857"} />
+                  </Pressable>
+                  <Text style={[styles.syncFieldNoteText, isDark && { color: themeColors.textMuted }]}>
+                    {selectedAccountId
+                      ? 'Khi đến hạn, hệ thống sẽ tự động trừ số dư ví đã chọn và ghi nhận lịch sử giao dịch.'
+                      : 'Nếu không chọn ví, đến ngày hẹn hệ thống chỉ gửi chuông thông báo nhắc nhở mà không trừ tiền.'}
+                  </Text>
+                </View>
+
+                {/* Dropdown 2: Chọn thời gian gửi thông báo nhắc hẹn */}
+                <View>
+                  <Text style={[styles.webBoxLabel, isDark && { color: themeColors.textSecondary }]}>THỜI GIAN GỬI THÔNG BÁO NHẮC HẸN</Text>
+                  <Pressable
+                    onPress={() => setPickerModalType('NOTIFY_DAYS')}
+                    style={[styles.modernSelectDropdown, isDark && { backgroundColor: themeColors.surface, borderColor: themeColors.cardBorder }]}
+                  >
+                    <Text style={[styles.modernSelectText, isDark && { color: themeColors.textPrimary }]}>
+                      {formNotifyDaysBefore === 0 ? 'Báo đúng ngày đến hạn' :
+                        formNotifyDaysBefore === 1 ? 'Nhắc trước 1 ngày (Khuyên dùng)' :
+                          formNotifyDaysBefore === 2 ? 'Nhắc trước 2 ngày' :
+                            formNotifyDaysBefore === 3 ? 'Nhắc trước 3 ngày' : 'Nhắc trước 1 tuần (7 ngày)'}
+                    </Text>
+                    <FinanceIcon name="chevron-down" size={16} color={isDark ? themeColors.accentGreen : "#047857"} />
+                  </Pressable>
+                </View>
+              </View>
+
+              {/* 5. Ghi chú / Thỏa thuận */}
+              <Text style={[styles.inputSectionLabel, isDark && { color: themeColors.textSecondary }]}>GHI CHÚ / THỎA THUẬN</Text>
+              <TextInput
+                value={formNote}
+                onChangeText={setFormNote}
+                placeholder="Ghi chú về mục đích vay hoặc điều khoản hẹn trả..."
+                placeholderTextColor={isDark ? themeColors.textMuted : "#94A3B8"}
+                style={[styles.modalTextInput, { minHeight: 70, textAlignVertical: 'top' }, isDark && { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.cardBorder, color: themeColors.textPrimary }]}
+                multiline
+              />
+
+              {/* Nút Submit Lưu khoản nợ */}
+              <Pressable
+                onPress={handleCreateDebt}
+                disabled={submittingDebt}
+                style={[styles.modalSubmitBtn, submittingDebt && styles.btnDisabled]}
+              >
+                {submittingDebt ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.modalSubmitBtnText}>Lưu khoản nợ</Text>
+                )}
+              </Pressable>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+
+            {/* OVERLAY POPUP DROPDOWN (Nằm trực tiếp trong Modal tạo nợ để bấm 100% ăn ngay) */}
+            {pickerModalType !== 'NONE' && (
+              <View style={styles.pickerModalBackdrop}>
+                <Pressable
+                  style={StyleSheet.absoluteFillObject}
+                  onPress={() => setPickerModalType('NONE')}
+                />
+                <View style={[styles.pickerModalBox, isDark && { backgroundColor: themeColors.surface, borderColor: themeColors.cardBorder, borderWidth: 1 }]}>
+                  <View style={[styles.pickerModalHeader, isDark && { borderBottomColor: themeColors.cardBorder }]}>
+                    <Text style={[styles.pickerModalTitle, isDark && { color: themeColors.textPrimary }]}>
+                      {pickerModalType === 'FREQ' && 'Chọn chu kỳ trả nợ'}
+                      {pickerModalType === 'DAY_OF_MONTH' && 'Chọn ngày trả trong tháng'}
+                      {pickerModalType === 'DAY_OF_WEEK' && 'Chọn thứ trả trong tuần'}
+                      {pickerModalType === 'ACCOUNT' && 'Chọn tài khoản trích/nhận nợ'}
+                      {pickerModalType === 'NOTIFY_DAYS' && 'Thời gian gửi thông báo nhắc hẹn'}
+                    </Text>
+                    <Pressable onPress={() => setPickerModalType('NONE')} hitSlop={10}>
+                      <FinanceIcon name="close" size={18} color={isDark ? themeColors.textSecondary : "#64748B"} />
+                    </Pressable>
+                  </View>
+
+                  <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false}>
+                    {/* 1. Chọn Chu kỳ trả */}
+                    {pickerModalType === 'FREQ' && (
+                      <>
+                        {[
+                          { key: 'MONTHLY', label: 'Hàng tháng' },
+                          { key: 'WEEKLY', label: 'Hàng tuần' },
+                          { key: 'QUARTERLY', label: 'Hàng quý (3 tháng)' },
+                        ].map((it) => (
+                          <Pressable
+                            key={it.key}
+                            onPress={() => {
+                              handleSelectFrequency(it.key as PaymentFrequency);
+                              setPickerModalType('NONE');
+                            }}
+                            style={[
+                              styles.pickerItemRow,
+                              isDark && { borderBottomColor: themeColors.cardBorder },
+                              formFrequency === it.key && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                            ]}
+                          >
+                            <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, formFrequency === it.key && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                              {it.label}
+                            </Text>
+                            {formFrequency === it.key && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                          </Pressable>
+                        ))}
+                      </>
+                    )}
+
+                    {/* 2. Chọn Ngày trong tháng (1-31) */}
+                    {pickerModalType === 'DAY_OF_MONTH' && (
+                      <>
+                        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                          <Pressable
+                            key={d}
+                            onPress={() => {
+                              handleSelectDayOfMonth(d);
+                              setPickerModalType('NONE');
+                            }}
+                            style={[
+                              styles.pickerItemRow,
+                              isDark && { borderBottomColor: themeColors.cardBorder },
+                              formDayOfMonth === d && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                            ]}
+                          >
+                            <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, formDayOfMonth === d && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                              Ngày {d} hàng tháng
+                            </Text>
+                            {formDayOfMonth === d && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                          </Pressable>
+                        ))}
+                      </>
+                    )}
+
+                    {/* 3. Chọn Thứ trong tuần */}
+                    {pickerModalType === 'DAY_OF_WEEK' && (
+                      <>
+                        {[
+                          { key: 1, label: 'Thứ Hai hàng tuần' },
+                          { key: 2, label: 'Thứ Ba hàng tuần' },
+                          { key: 3, label: 'Thứ Tư hàng tuần' },
+                          { key: 4, label: 'Thứ Năm hàng tuần' },
+                          { key: 5, label: 'Thứ Sáu hàng tuần' },
+                          { key: 6, label: 'Thứ Bảy hàng tuần' },
+                          { key: 0, label: 'Chủ Nhật hàng tuần' },
+                        ].map((it) => (
+                          <Pressable
+                            key={it.key}
+                            onPress={() => {
+                              handleSelectDayOfWeek(it.key);
+                              setPickerModalType('NONE');
+                            }}
+                            style={[
+                              styles.pickerItemRow,
+                              isDark && { borderBottomColor: themeColors.cardBorder },
+                              formDayOfWeek === it.key && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                            ]}
+                          >
+                            <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, formDayOfWeek === it.key && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                              {it.label}
+                            </Text>
+                            {formDayOfWeek === it.key && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                          </Pressable>
+                        ))}
+                      </>
+                    )}
+
+                    {/* 4. Chọn Tài khoản */}
+                    {pickerModalType === 'ACCOUNT' && (
+                      <>
+                        <Pressable
+                          onPress={() => {
+                            setSelectedAccountId('');
+                            setPickerModalType('NONE');
+                          }}
+                          style={[
+                            styles.pickerItemRow,
+                            isDark && { borderBottomColor: themeColors.cardBorder },
+                            !selectedAccountId && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                          ]}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, !selectedAccountId && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                              🔔 Không gắn tài khoản
+                            </Text>
+                            <Text style={[styles.pickerItemSub, isDark && { color: themeColors.textMuted }]}>Chỉ gửi thông báo nhắc nợ đúng hạn</Text>
+                          </View>
+                          {!selectedAccountId && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                        </Pressable>
+
+                        {accounts.map((acc) => (
+                          <Pressable
+                            key={acc.id}
+                            onPress={() => {
+                              setSelectedAccountId(acc.id);
+                              setPickerModalType('NONE');
+                            }}
+                            style={[
+                              styles.pickerItemRow,
+                              isDark && { borderBottomColor: themeColors.cardBorder },
+                              selectedAccountId === acc.id && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                            ]}
+                          >
+                            <AccountBadge account={acc} size={34} />
+                            <View style={{ flex: 1, marginLeft: 10 }}>
+                              <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, selectedAccountId === acc.id && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                                {acc.name}
+                              </Text>
+                              <Text style={[styles.pickerItemSub, isDark && { color: themeColors.textMuted }]}>
+                                Số dư: {formatVND(acc.balance)} · Tự động trừ khi đến hạn
+                              </Text>
+                            </View>
+                            {selectedAccountId === acc.id && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                          </Pressable>
+                        ))}
+                      </>
+                    )}
+
+                    {/* 5. Chọn Thời gian thông báo */}
+                    {pickerModalType === 'NOTIFY_DAYS' && (
+                      <>
+                        {[
+                          { days: 0, label: 'Báo đúng ngày đến hạn' },
+                          { days: 1, label: 'Nhắc trước 1 ngày (Khuyên dùng)' },
+                          { days: 2, label: 'Nhắc trước 2 ngày' },
+                          { days: 3, label: 'Nhắc trước 3 ngày' },
+                          { days: 7, label: 'Nhắc trước 1 tuần (7 ngày)' },
+                        ].map((it) => (
+                          <Pressable
+                            key={it.days}
+                            onPress={() => {
+                              setFormNotifyDaysBefore(it.days);
+                              setPickerModalType('NONE');
+                            }}
+                            style={[
+                              styles.pickerItemRow,
+                              isDark && { borderBottomColor: themeColors.cardBorder },
+                              formNotifyDaysBefore === it.days && (isDark ? { backgroundColor: themeColors.surfaceSubtle } : styles.pickerItemRowActive),
+                            ]}
+                          >
+                            <Text style={[styles.pickerItemText, isDark && { color: themeColors.textPrimary }, formNotifyDaysBefore === it.days && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.pickerItemTextActive)]}>
+                              {it.label}
+                            </Text>
+                            {formNotifyDaysBefore === it.days && <FinanceIcon name="check" size={16} color={isDark ? themeColors.accentGreen : "#0E964E"} />}
+                          </Pressable>
+                        ))}
+                      </>
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            )}
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+
+  /* ── HEADER ── */
+  headerContainer: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backBtn: {
+    marginRight: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backBtnArrow: {
+    fontSize: 24,
+    fontWeight: '300',
+    color: '#0F172A',
+    marginTop: -2,
+  },
+  headerTitleCol: {
+    flex: 1,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  headerSubtitle: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+
+  /* ── SCROLL CONTENT ── */
+  scrollContent: {
+    padding: 18,
+  },
+
+  /* ── 1. HERO BANNER CHUẨN 100% ẢNH MẪU ── */
+  heroBannerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0E964E',
+    borderRadius: 22,
+    paddingVertical: 14,
+    paddingLeft: 20,
+    paddingRight: 10,
+    minHeight: 124,
+    marginBottom: 16,
+    shadowColor: '#0E964E',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 4,
+    overflow: 'hidden',
+  },
+  heroBannerBgImage: {
+    borderRadius: 22,
+    resizeMode: 'cover',
+  },
+  heroLeftCol: {
+    flex: 1,
+    zIndex: 2,
+    paddingRight: 8,
+    justifyContent: 'center',
+  },
+  heroLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+    gap: 6,
+  },
+  heroLabelText: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontWeight: '600',
+  },
+  eyeIconBtn: {
+    padding: 2,
+  },
+  heroAmountText: {
+    fontSize: 27,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+  },
+  heroTrackingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 4.5,
+    borderRadius: 20,
+    alignSelf: 'flex-start',
+    marginTop: 8,
+  },
+  heroTrackingBadgeText: {
+    fontSize: 11.5,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  heroIllustrationWrap: {
+    width: 155,
+    height: 115,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
+    zIndex: 1,
+  },
+  heroIllustrationImg: {
+    width: 155,
+    height: 115,
+  },
+
+  /* ── 2. HAI CARD TÓM TẮT ── */
+  summaryTwoCardsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 16,
+  },
+  debtSummaryCardPayable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF5F5',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#FEE2E2',
+    gap: 10,
+  },
+  debtSummaryCardReceivable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    gap: 10,
+  },
+  summaryIconCirclePayable: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEE2E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  summaryIconCircleReceivable: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#DCFCE7',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  summaryCard3dIcon: {
+    width: 32,
+    height: 32,
+  },
+  summaryCardInfoCol: {
+    flex: 1,
+  },
+  summaryCardLabel: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  summaryCardAmount: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
+  },
+
+  /* ── 3. HÀNG BỘ LỌC VÀ NÚT THÊM NỢ CÙNG 1 HÀNG ── */
+  filterAndActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 16,
+  },
+  compactFilterGroup: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 2.5,
+    flex: 1,
+  },
+  compactFilterPill: {
+    flex: 1,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  compactFilterPillActive: {
+    backgroundColor: '#006747',
+    shadowColor: '#006747',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  compactFilterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  compactFilterTextActive: {
+    color: '#FFFFFF',
+  },
+  compactAddDebtBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#006747',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    gap: 5,
+    shadowColor: '#006747',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  compactAddDebtBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  btnPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.99 }],
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+
+  /* ── 4. DANH SÁCH KHOẢN NỢ ── */
+  debtsListSection: {
+    gap: 10,
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+  },
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 4,
+  },
+  emptySubText: {
+    fontSize: 12.5,
+    color: '#94A3B8',
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 20,
+  },
+
+  /* ROW CARD CHUẨN 100% ẢNH MẪU */
+  cleanDebtRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1.5,
+  },
+  cardPressed: {
+    opacity: 0.9,
+    backgroundColor: '#F8FAFC',
+  },
+  cleanDebtIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  debtItem3dImg: {
+    width: 48,
+    height: 48,
+  },
+  cleanDebtCenterCol: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  cleanDebtTitleText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 3,
+  },
+  cleanDebtDueDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  cleanDebtDueDateText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  cleanDebtSubDetailText: {
+    fontSize: 11.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  cleanDebtRightCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    marginRight: 6,
+  },
+  cleanDebtAmountBold: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+
+  /* MINI PROGRESS BAR */
+  miniProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniProgressBarBg: {
+    width: 44,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  miniProgressBarFill: {
+    height: '100%',
+    borderRadius: 2.5,
+    backgroundColor: '#059669',
+  },
+  miniProgressPercentText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#059669',
+  },
+
+  /* COUNTDOWN PILL */
+  countdownPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 12,
+  },
+  countdownPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  /* CHEVRON WRAP */
+  cleanDebtChevronWrap: {
+    marginLeft: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  /* ── MODAL SHEET & DETAIL ── */
+  modalKeyboardAvoid: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    maxHeight: '88%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  modalDragBar: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  /* ── TRANG CHI TIẾT KHOẢN NỢ (CHUẨN 100% THEO THIẾT KẾ ẢNH MẪU) ── */
+  detailScreenContainer: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  detailScreenHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  detailBackCircleBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ECFDF5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  detailScreenHeaderTitle: {
+    fontSize: 17.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  detailMoreBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  detailScreenScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 14,
+  },
+
+  /* 2. Banner nền ảnh theo loại nợ */
+  detailHeroBanner: {
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 4,
+    minHeight: 110,
+  },
+  detailHeroBannerImgStyle: {
+    borderRadius: 24,
+  },
+  detailHeroTextCol: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 4,
+  },
+  detailHeroCategoryTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  detailHeroCategorySub: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.9)',
+    marginTop: 2,
+  },
+  detailHero3dWrap: {
+    width: 130,
+    height: 105,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: -10,
+  },
+  detailHero3dImg: {
+    width: 128,
+    height: 102,
+  },
+
+  /* Card Tên khoản vay & Badge trạng thái */
+  detailDebtNameCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
+    elevation: 1.5,
+    gap: 8,
+  },
+  detailDocIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  detailDebtNameLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  detailDebtNameValue: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 1,
+  },
+  detailDebtStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  detailDebtStatusPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+
+  /* 3. Khối 3 cột số tiền (Vay/Cho vay - Đã trả/thu - Còn lại) kèm tiến trình */
+  detailBalanceCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  detailBalanceThreeCols: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  detailBalanceColItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailBalanceColDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: '#E2E8F0',
+    marginHorizontal: 4,
+  },
+  detailBalanceLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  detailBalanceColPrincipal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+  detailBalanceColPaid: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#334155',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+  detailBalanceColRemaining: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    letterSpacing: -0.2,
+    textAlign: 'center',
+  },
+  detailProgressBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  detailProgressBarTrack: {
+    flex: 1,
+    height: 9,
+    backgroundColor: '#E2E8F0',
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  detailProgressBarFill: {
+    height: '100%',
+    backgroundColor: '#0E964E',
+    borderRadius: 6,
+  },
+  detailProgressPercentText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0E964E',
+    minWidth: 32,
+    textAlign: 'right',
+  },
+
+  /* 4. Khối Thông tin chung / Thao tác / Lịch sử */
+  detailSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  detailSectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionHeaderIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailSectionTitleText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  detailSectionDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginTop: 12,
+    marginBottom: 10,
+  },
+
+  /* Dòng thông tin khoản nợ */
+  detailInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  detailInfoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  detailInfoLabelText: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  detailInfoValueBoldText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  detailInfoValueRegularText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+
+  /* 5. Cụm 3 nút thao tác: [Thanh toán] [Cập nhật] [Xóa nợ] */
+  detailActionButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  actionBtnPay: {
+    flex: 1.1,
+    backgroundColor: '#0E964E',
+    borderRadius: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    shadowColor: '#0E964E',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  actionBtnPayText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  actionBtnUpdate: {
+    flex: 1.15,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1.2,
+    borderColor: '#BFDBFE',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 1.5,
+  },
+  actionBtnUpdateText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  actionBtnDelete: {
+    flex: 0.9,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  actionBtnDeleteText: {
+    color: '#EF4444',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  /* 6. Lịch sử thanh toán */
+  detailHistoryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  detailHistoryViewAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0E964E',
+  },
+  detailHistoryEmptyWrap: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  detailHistoryEmptyText: {
+    fontSize: 12.5,
+    color: '#94A3B8',
+    fontStyle: 'italic',
+  },
+  historyPaymentRowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  historyCheckGreenCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#DCFCE7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  historyPaymentTitleText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  historyPaymentDateText: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    marginTop: 1,
+  },
+  historyPaymentAmountGreen: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0E964E',
+  },
+
+  /* MODAL POPUP CHI TIẾT ĐỢT THANH TOÁN */
+  paymentDetailModalCenterOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    paddingHorizontal: 20,
+  },
+  paymentDetailPopupBox: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+    zIndex: 2,
+  },
+  paymentDetailPopupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  paymentDetailPopupTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  paymentDetailAmountCard: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 16,
+    padding: 14,
+    alignItems: 'center',
+    marginVertical: 14,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+  },
+  paymentDetailAmountLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#059669',
+    letterSpacing: 0.5,
+    marginBottom: 4,
+  },
+  paymentDetailAmountValue: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#059669',
+  },
+  paymentDetailRowsWrap: {
+    gap: 10,
+    marginBottom: 16,
+  },
+  paymentDetailRowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  paymentDetailRowLabel: {
+    fontSize: 12.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  paymentDetailRowValBold: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  paymentDetailRowValGreen: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#059669',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  paymentDetailRowValRegular: {
+    fontSize: 12.5,
+    color: '#334155',
+    fontWeight: '500',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  paymentDetailCloseBtn: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paymentDetailCloseBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+
+  /* ── FORM THÊM NỢ (CHUẨN 100% WEB & DB) ── */
+  webTypeSwitchWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    padding: 3,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  webTypeSwitchBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+  },
+  webTypeSwitchBtnActiveBorrow: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#DC2626',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  webTypeSwitchBtnActiveLend: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#006747',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  webTypeSwitchBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  webTypeSwitchBtnTextActiveBorrow: {
+    color: '#DC2626',
+  },
+  webTypeSwitchBtnTextActiveLend: {
+    color: '#006747',
+  },
+  inputSectionLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#334155',
+    marginBottom: 6,
+    letterSpacing: 0.3,
+  },
+  modalTextInput: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1.2,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    color: '#0F172A',
+    fontWeight: '600',
+    marginBottom: 14,
+  },
+
+  /* KHUNG HÌNH THỨC TRẢ NỢ */
+  webPaymentBoxWrap: {
+    backgroundColor: '#F8FBF9',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+    padding: 14,
+    marginBottom: 16,
+  },
+  webBoxTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#064E3B',
+    marginBottom: 10,
+    letterSpacing: 0.3,
+  },
+  webPlanSwitchRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  webPlanBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#E2E8F0',
+  },
+  webPlanBtnActive: {
+    borderColor: '#006747',
+    backgroundColor: '#ECFDF5',
+  },
+  webPlanBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  webPlanBtnTextActive: {
+    color: '#006747',
+  },
+  webBoxLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#14261E',
+    marginBottom: 6,
+  },
+  webBigAmountInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1.2,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#006747',
+  },
+  inputTwoColsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  webDateInput: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+    fontWeight: '600',
+    height: 48,
+  },
+  freqSwitchRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  freqPillBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  freqPillBtnActive: {
+    borderColor: '#006747',
+    backgroundColor: '#ECFDF5',
+  },
+  freqPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  freqPillTextActive: {
+    color: '#006747',
+  },
+  autoCalcTotalBox: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    marginTop: 4,
+  },
+  autoCalcLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  autoCalcValue: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#006747',
+    marginTop: 2,
+  },
+  autoCalcSub: {
+    fontSize: 11,
+    color: '#047857',
+    marginTop: 2,
+  },
+
+  /* KHUNG ĐỒNG BỘ LỊCH */
+  webSyncBoxWrap: {
+    backgroundColor: '#F8FBF9',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+    padding: 14,
+    marginBottom: 16,
+  },
+  webSyncBoxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 12,
+  },
+  webSyncBoxTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#006747',
+  },
+  accountPickPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#E2E8F0',
+  },
+  accountPickPillActive: {
+    borderColor: '#006747',
+    backgroundColor: '#ECFDF5',
+  },
+  accountPickText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  accountPickTextActive: {
+    color: '#006747',
+  },
+  notifyDayPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 4,
+  },
+  notifyDayPillActive: {
+    borderColor: '#006747',
+    backgroundColor: '#ECFDF5',
+  },
+  notifyDayPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  notifyDayPillTextActive: {
+    color: '#006747',
+  },
+
+  /* ── DROPDOWN SELECTORS CHO FORM (CHUẨN WEB & MOBILE) ── */
+  modernSelectDropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    height: 48,
+  },
+  modernSelectDropdownLight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    height: 48,
+    marginTop: 6,
+  },
+  modernSelectText: {
+    fontSize: 13,
+    color: '#0F172A',
+    fontWeight: '600',
+    flex: 1,
+    marginRight: 6,
+  },
+  modernSelectTextBold: {
+    fontSize: 13,
+    color: '#064E3B',
+    fontWeight: '800',
+    flex: 1,
+  },
+  installmentDaySelectCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+    padding: 12,
+  },
+  installmentDayLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#047857',
+  },
+  syncCardDivider: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 10,
+  },
+  webSyncBoxSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  dropdownHeaderWithBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  syncStatusBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  syncFieldNoteText: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 5,
+    fontStyle: 'italic',
+  },
+
+  /* MODAL DROPDOWN PICKER SHEET */
+  pickerModalBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: Dimensions.get('window').width,
+    height: Dimensions.get('window').height,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+    zIndex: 99999,
+    elevation: 99999,
+  },
+  pickerModalBox: {
+    width: '100%',
+    maxHeight: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  pickerModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 6,
+  },
+  pickerModalTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  pickerItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+    borderRadius: 8,
+  },
+  pickerItemRowActive: {
+    backgroundColor: '#F0FDF4',
+  },
+  pickerItemText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  pickerItemTextActive: {
+    color: '#047857',
+    fontWeight: '800',
+  },
+  pickerItemSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+
+  /* NÚT SUBMIT */
+  modalSubmitBtn: {
+    backgroundColor: '#006747',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+    shadowColor: '#006747',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  modalSubmitBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  payTargetNameText: {
+    fontSize: 14,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  payTargetRemainingText: {
+    fontSize: 14,
+    color: '#64748B',
+  },
+});
