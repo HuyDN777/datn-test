@@ -70,12 +70,6 @@ export async function fetchDashboardData(forceRefresh = false): Promise<Dashboar
       budgetTotal: 0,
       budgetSpent: 0,
       budgetRemaining: 0,
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
       budgetPercent: 0,
       predictedEndOfMonthBalance: 0,
       forecastAdvice: 'Chào mừng bạn! Hãy bắt đầu ghi chép để quản lý tài chính cùng FinAI.',
@@ -152,10 +146,95 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
           const amt = isExp ? -Math.abs(Number(t.amount || 0)) : Math.abs(Number(t.amount || 0));
           return {
             id: String(t.id),
+            name: t.description || t.merchant?.name || t.category?.name || 'Giao dịch',
+            description: `${t.category?.name || 'Chung'} · ${t.transactionDate ? t.transactionDate.substring(5) : 'Gần đây'}`,
+            amount: amt,
+            account: t.accountName || 'Tài khoản',
+            icon: t.category?.icon || visual.icon,
+            iconBg: visual.iconBg,
+            transactionDate: t.transactionDate,
+          };
+        });
+      }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+      // 3. Tính % tăng trưởng số dư khả dụng so với tháng trước kề nó
+      // Chuẩn tài chính kế toán:
+      // Số dư đầu kỳ (cuối tháng trước) = Số dư hiện tại - Dòng tiền ròng tháng này (monthlyIncome - monthlyExpense)
+      // % Tăng trưởng = (Dòng tiền ròng tháng này / Số dư đầu kỳ) * 100
+      let balanceGrowthRate: number | null = null;
+      const currentNetCashFlow = Number(report?.walletNetCashFlow ?? walletSummary?.netCashFlow ?? 0);
+      const prevMonthEstimatedBalance = totalBalance - currentNetCashFlow;
+
+      if (prevMonthEstimatedBalance > 0) {
+        const rate = (currentNetCashFlow / prevMonthEstimatedBalance) * 100;
+        balanceGrowthRate = Math.round(rate * 10) / 10;
+      } else if (prevTxRes.status === 'fulfilled' && prevTxRes.value) {
+        const pData = prevTxRes.value;
+        let prevNet = 0;
+        if (pData.summary && typeof pData.summary.netCashFlow === 'number') {
+          prevNet = pData.summary.netCashFlow;
+        } else if (Array.isArray(pData.transactions)) {
+          const pInc = pData.transactions.filter((t: any) => t.transactionType === 'INCOME').reduce((s: number, t: any) => s + (t.amount || 0), 0);
+          const pExp = pData.transactions.filter((t: any) => t.transactionType === 'EXPENSE').reduce((s: number, t: any) => s + (t.amount || 0), 0);
+          prevNet = pInc - pExp;
+        }
+
+        if (prevNet > 0) {
+          balanceGrowthRate = Math.round(((currentNetCashFlow - prevNet) / prevNet) * 1000) / 10;
+        } else if (totalBalance > 0) {
+          balanceGrowthRate = 100;
+        }
+      } else if (totalBalance > 0 && currentNetCashFlow > 0) {
+        balanceGrowthRate = 100;
+      }
+
+      // 4. Ngân sách tháng
+      let budgetTotal = 0;
+      let budgetSpent = monthlyExpense;
+      let budgetRemaining = 0;
+      let budgetPercent = 0;
+
+      if (budgetSummaryRes.status === 'fulfilled' && budgetSummaryRes.value?.data) {
+        const bData = budgetSummaryRes.value.data;
+        budgetTotal = Number(bData.totalBudgetAmount || bData.totalAmount || 0);
+        budgetSpent = Number(bData.totalSpentAmount || bData.spentAmount || 0);
+        budgetRemaining = Number(bData.totalRemainingAmount || bData.remaining || Math.max(0, budgetTotal - budgetSpent));
+        budgetPercent = budgetTotal > 0 ? Math.min(100, Math.round((budgetSpent / budgetTotal) * 100)) : 0;
+      }
+
+      // 5. Dự báo AI Prophet số dư cuối tháng
+      const daysInMonth = lastDay;
+      const currentDay = now.getDate();
+      const daysLeft = Math.max(1, daysInMonth - currentDay);
+      const dailyBurnRate = currentDay > 0 ? Number(report?.walletCashOut ?? walletSummary?.totalExpense ?? 0) / currentDay : 0;
+      const estimatedRemainingExpense = dailyBurnRate * daysLeft;
+      const predictedEndOfMonthBalance = Math.max(0, Math.round(totalBalance - estimatedRemainingExpense));
+
+      let forecastAdvice = 'Dòng tiền ổn định. Hãy duy trì chi tiêu hợp lý theo ngân sách.';
+      if (budgetTotal > 0 && budgetPercent > 80) {
+        forecastAdvice = 'Cảnh báo: Bạn đã dùng hơn 80% ngân sách tháng, hãy thắt chặt chi tiêu!';
+      } else if (monthlyIncome > monthlyExpense * 1.5 && monthlyIncome > 0) {
+        forecastAdvice = 'FinAI: Dòng tiền dồi dào, bạn có thể trích thêm 10-15% vào mục tiêu tiết kiệm.';
+      } else if (monthlyIncome === 0 && monthlyExpense === 0) {
+        forecastAdvice = 'Chưa có biến động thu chi trong tháng này. Hãy thêm giao dịch để FinAI theo dõi.';
+      }
+
+      return {
+        userName,
+        totalBalance,
+        monthlyIncome,
+        monthlyExpense,
+        balanceGrowthRate,
+        budgetTotal,
+        budgetSpent,
+        budgetRemaining,
+        budgetPercent,
+        predictedEndOfMonthBalance: predictedEndOfMonthBalance > 0 ? predictedEndOfMonthBalance : totalBalance,
+        forecastAdvice,
+        recentTransactions: recentList,
+      };
+    },
+    { freshTimeMs: 12_000, staleTimeMs: 45_000, forceRefresh }
+  );
+}
+
