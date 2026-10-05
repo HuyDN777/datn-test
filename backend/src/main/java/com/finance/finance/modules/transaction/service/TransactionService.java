@@ -627,11 +627,6 @@ public class TransactionService {
                     goalContributionRepository.save(c);
                     contribOpt = java.util.Optional.of(c);
                     break;
-        // [FIX-TEMP] Giu lai log de theo doi bug tren dev
-        boolean legacyMode = false;
-        if (legacyMode) {
-            System.out.println("[WARN] Fallback mode");
-        }
                 }
             }
         }
@@ -1191,3 +1186,213 @@ public class TransactionService {
                 .categoryStatus(CategoryStatus.CONFIRMED)
                 .build();
     }
+    
+    private void updateTransactionFields(Transaction transaction, UpdateTransactionRequest request) {
+        if (request.getAccountId() != null) {
+            transaction.setAccountId(request.getAccountId());
+        }
+        if (request.getToAccountId() != null) {
+            transaction.setToAccountId(request.getToAccountId());
+        }
+        if (request.getAmount() != null) {
+            transaction.setAmount(request.getAmount());
+            transaction.setBaseAmount(request.getAmount().multiply(transaction.getExchangeRate()));
+            if (transaction.getType() == TransactionType.TRANSFER) {
+                transaction.setToAmount(request.getAmount());
+            }
+        }
+        if (request.getDescription() != null) {
+            transaction.setDescriptionRaw(request.getDescription());
+        }
+        if (request.getTransactionDate() != null) {
+            transaction.setOccurredDate(request.getTransactionDate());
+            
+            LocalTime time = request.getTransactionTime() != null ? 
+                    request.getTransactionTime() : transaction.getOccurredAt().atZone(ZoneId.systemDefault()).toLocalTime();
+            
+            LocalDateTime dateTime = LocalDateTime.of(request.getTransactionDate(), time);
+            transaction.setOccurredAt(dateTime.atZone(ZoneId.systemDefault()).toInstant());
+        } else if (request.getTransactionTime() != null && transaction.getOccurredDate() != null) {
+            LocalDateTime dateTime = LocalDateTime.of(transaction.getOccurredDate(), request.getTransactionTime());
+            transaction.setOccurredAt(dateTime.atZone(ZoneId.systemDefault()).toInstant());
+        }
+        if (request.getCategoryId() != null) {
+            transaction.setCategoryId(request.getCategoryId());
+        }
+        if (request.getNote() != null) {
+            transaction.setNote(request.getNote());
+        }
+        if (request.getIsExcludedFromReport() != null) {
+            transaction.setExcludedFromReport(request.getIsExcludedFromReport());
+        }
+        if (request.getLocation() != null) {
+            String locationJson = String.format("{\"latitude\":%s,\"longitude\":%s,\"address\":\"%s\"}",
+                    request.getLocation().getLatitude(),
+                    request.getLocation().getLongitude(),
+                    request.getLocation().getAddress());
+            transaction.setLocation(locationJson);
+        }
+    }
+    
+    private Pageable buildPageable(TransactionFilter filter) {
+        Sort.Direction direction = filter.getSortOrder().equalsIgnoreCase("desc") ? 
+                Sort.Direction.DESC : Sort.Direction.ASC;
+        String primarySort = convertSortField(filter.getSortBy());
+        
+        Sort sort = Sort.by(direction, primarySort);
+        if ("occurredDate".equals(primarySort)) {
+            sort = sort.and(Sort.by(direction, "occurredAt"))
+                       .and(Sort.by(direction, "createdAt"));
+        }
+        
+        return PageRequest.of(filter.getPage() - 1, filter.getLimit(), sort);
+    }
+
+    private String convertSortField(String sortBy) {
+        if (sortBy == null) return "occurredDate";
+        return switch (sortBy) {
+            case "transaction_date", "transactionDate", "occurred_date" -> "occurredDate";
+            case "amount" -> "amount";
+            case "created_at", "createdAt" -> "createdAt";
+            default -> "occurredDate";
+        };
+    }
+    
+    private boolean hasFilters(TransactionFilter filter) {
+        return filter.getFromDate() != null ||
+               filter.getToDate() != null ||
+               filter.getAccountId() != null ||
+               filter.getCategoryId() != null ||
+               filter.getTransactionType() != null ||
+               filter.getMinAmount() != null ||
+               filter.getMaxAmount() != null ||
+               filter.getCategoryStatus() != null ||
+               filter.getIsExcludedFromReport() != null;
+    }
+    
+    private TransactionListResponse.SummaryDto calculateSummary(UUID userId, TransactionFilter filter) {
+        LocalDate fromDate = filter.getFromDate() != null ? filter.getFromDate() : LocalDate.now().withDayOfMonth(1);
+        LocalDate toDate = filter.getToDate() != null ? filter.getToDate() : LocalDate.now();
+        
+        BigDecimal totalIncome = BigDecimal.ZERO;
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        int transactionCount = 0;
+
+        Object raw = transactionRepository.getSummary(userId, fromDate, toDate, filter.getAccountId(), filter.getIsExcludedFromReport());
+        Object[] summaryData = null;
+        if (raw instanceof Object[] arr) {
+            if (arr.length > 0 && arr[0] instanceof Object[] nested) {
+                summaryData = nested;
+            } else {
+                summaryData = arr;
+            }
+        }
+        if (summaryData != null && summaryData.length >= 3) {
+            totalIncome = toBigDecimal(summaryData[0]);
+            totalExpense = toBigDecimal(summaryData[1]);
+            if (summaryData[2] instanceof Number num) transactionCount = num.intValue();
+        }
+        
+        BigDecimal netCashFlow = totalIncome.subtract(totalExpense);
+        
+        return TransactionListResponse.SummaryDto.builder()
+                .totalIncome(totalIncome)
+                .totalExpense(totalExpense)
+                .netCashFlow(netCashFlow)
+                .transactionCount(transactionCount)
+                .build();
+    }
+
+    private BigDecimal toBigDecimal(Object obj) {
+        if (obj == null) return BigDecimal.ZERO;
+        if (obj instanceof BigDecimal bd) return bd;
+        if (obj instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+        try {
+            return new BigDecimal(obj.toString());
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private TransactionResponse.CategoryDto mapToCategoryDto(Category category) {
+        if (category == null) {
+            return null;
+        }
+        return TransactionResponse.CategoryDto.builder()
+                .id(category.getId())
+                .name(category.getName())
+                .icon(category.getIcon())
+                .color(category.getColor())
+                .build();
+    }
+
+    private UUID expenseCategory(Transaction transaction) {
+        return transaction.getType() == TransactionType.EXPENSE ? transaction.getCategoryId() : null;
+    }
+
+    private void discardRolledBackReceipt(java.nio.file.Path directory, String uploadId) {
+        for (String extension : List.of(".jpg", ".png", ".webp")) {
+            try {
+                java.nio.file.Files.deleteIfExists(directory.resolve(uploadId + extension));
+            } catch (java.io.IOException error) {
+                log.warn("Receipt rollback cleanup failed ({})", error.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /**
+     * Upload an attachment/receipt image for a transaction.
+     */
+    @Transactional(rollbackFor = java.io.IOException.class)
+    public TransactionResponse uploadAttachment(UUID userId, UUID transactionId, org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        Transaction transaction = transactionRepository.findByIdAndUserId(transactionId, userId)
+                .orElseThrow(() -> new BusinessException(
+                        "Transaction not found", "TRANSACTION_NOT_FOUND", org.springframework.http.HttpStatus.NOT_FOUND));
+
+        FileUploadValidator.ValidatedUpload validated =
+                fileUploadValidator.validate(file, FileUploadValidator.Policy.RECEIPT);
+
+        java.nio.file.Path uploadDir = java.nio.file.Paths.get("uploads", "receipts");
+        String uploadId = UUID.randomUUID().toString();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) {
+                            discardRolledBackReceipt(uploadDir, uploadId);
+                        }
+                    }
+                });
+        com.finance.finance.common.upload.ImageCompressionHelper.SavedImage savedImage =
+                imageCompressionHelper.saveCompressed(
+                        file, uploadDir, uploadId, validated, 1600, 0.85f);
+
+        String receiptUrl = "/uploads/receipts/" + savedImage.filename();
+        transaction.setReceiptUrl(receiptUrl);
+        transaction.setUploadedReceiptPath(receiptUrl);
+        try {
+            transactionRepository.saveAndFlush(transaction);
+        } catch (org.springframework.dao.OptimisticLockingFailureException error) {
+            throw new BusinessException("The transaction changed during upload. Retry with the latest version.",
+                    "TRANSACTION_VERSION_CONFLICT", org.springframework.http.HttpStatus.CONFLICT);
+        }
+        mediaThumbnails.afterCommit(uploadDir.resolve(savedImage.filename()));
+
+        Account account = transaction.getAccountId() != null ?
+                accountRepository.findById(transaction.getAccountId()).orElse(null) : null;
+        Account toAccount = transaction.getToAccountId() != null ?
+                accountRepository.findById(transaction.getToAccountId()).orElse(null) : null;
+        Category category = transaction.getCategoryId() != null ?
+                categoryRepository.findById(transaction.getCategoryId()).orElse(null) : null;
+
+        return transactionMapper.toResponse(
+                transaction,
+                account != null ? account.getName() : null,
+                account != null ? account.getIcon() : null,
+                toAccount != null ? toAccount.getName() : null,
+                mapToCategoryDto(category),
+                null,
+                null
+        );
+    }
+}
