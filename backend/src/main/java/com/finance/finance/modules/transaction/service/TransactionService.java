@@ -417,12 +417,6 @@ public class TransactionService {
         Transaction transaction = transactionRepository.findByIdAndUserId(transactionId, userId)
                 .orElseThrow(() -> new TransactionNotFoundException("Transaction not found: " + transactionId));
         if (!groupExpense) requireStandaloneTransaction(transactionId);
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
         
         // Check version
         if (version != null && !transaction.getVersion().equals(version)) {
@@ -870,9 +864,535 @@ public class TransactionService {
         log.info("Batch create completed: {} successful, {} failed", successful, failed);
         
         return BatchCreateResponse.builder()
+                .total(request.getTransactions().size())
+                .successful(successful)
+                .failed(failed)
+                .results(results)
+                .build();
+    }
+    
+    /**
+     * Split transaction
+     */
+    @Transactional
+    public List<TransactionResponse> splitTransaction(UUID userId, UUID transactionId, SplitTransactionRequest request) {
+        log.info("Splitting transaction: {}, into {} parts", transactionId, request.getSplits().size());
+        
+        // Find original transaction
+        Transaction original = transactionRepository.findByIdAndUserId(transactionId, userId)
+                .orElseThrow(() -> new TransactionNotFoundException("Transaction not found: " + transactionId));
+        
+        // Validate split amounts sum equals original amount
+        BigDecimal totalSplitAmount = request.getSplits().stream()
+                .map(SplitTransactionRequest.SplitItem::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        
+        if (original.getAmount().compareTo(totalSplitAmount) != 0) {
+            throw new BusinessException("Split amounts sum (" + totalSplitAmount + 
+                    ") does not match original amount (" + original.getAmount() + ")");
+        }
+        
+        // Create split transactions
+        List<TransactionResponse> splitTransactions = new ArrayList<>();
+        
+        for (SplitTransactionRequest.SplitItem split : request.getSplits()) {
+            Transaction splitTx = Transaction.builder()
+                    .userId(userId)
+                    .accountId(original.getAccountId())
+                    .type(original.getType())
+                    .amount(split.getAmount())
+                    .currencyCode(original.getCurrencyCode())
+                    .exchangeRate(original.getExchangeRate())
+                    .baseAmount(split.getAmount().multiply(original.getExchangeRate()))
+                    .occurredDate(original.getOccurredDate())
+                    .occurredAt(original.getOccurredAt())
+                    .descriptionRaw(split.getDescription())
+                    .categoryId(split.getCategoryId())
+                    .note(split.getNote())
+                    .source(TransactionSource.MANUAL)
+                    .categoryStatus(CategoryStatus.CONFIRMED)
+                    .build();
+            
+            Transaction saved = transactionRepository.save(splitTx);
+            splitTransactions.add(transactionMapper.toResponse(saved));
+        }
+        
+        // Delete original if requested
+        if (request.getDeleteOriginal()) {
+            original.markAsDeleted();
+            transactionRepository.save(original);
+        }
+        
+        if (original.getType() == TransactionType.EXPENSE) {
+            List<UUID> categories = new ArrayList<>();
+            categories.add(original.getCategoryId());
+            request.getSplits().forEach(split -> categories.add(split.getCategoryId()));
+            budgetAlerts.evaluate(userId, categories.toArray(UUID[]::new));
+        }
+        log.info("Transaction split completed: {} parts created", splitTransactions.size());
+        
+        return splitTransactions;
+    }
+    
+    /**
+     * Get transaction summary
+     */
+    @Transactional(readOnly = true)
+    public TransactionSummaryResponse getTransactionSummary(UUID userId, LocalDate fromDate, LocalDate toDate, String groupBy) {
+        return getTransactionSummary(userId, fromDate, toDate, groupBy, null);
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @Transactional(readOnly = true)
+    public TransactionSummaryResponse getTransactionSummary(UUID userId, LocalDate fromDate, LocalDate toDate, String groupBy, UUID accountId) {
+        log.debug("Getting transaction summary for user: {}, from: {}, to: {}, account: {}", userId, fromDate, toDate, accountId);
+        
+        // Get summary data
+        BigDecimal totalIncome = BigDecimal.ZERO;
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        Long transactionCount = 0L;
+        Object raw = transactionRepository.getRecognizedSummary(userId, fromDate, toDate, accountId);
+        Object[] summaryData = null;
+        if (raw instanceof Object[] arr) {
+            if (arr.length > 0 && arr[0] instanceof Object[] nested) {
+                summaryData = nested;
+            } else {
+                summaryData = arr;
+            }
+        }
+        if (summaryData != null && summaryData.length >= 3) {
+            totalIncome = toBigDecimal(summaryData[0]);
+            totalExpense = toBigDecimal(summaryData[1]);
+            if (summaryData[2] instanceof Number num) transactionCount = num.longValue();
+        }
+        
+        // Calculate net cash flow
+        BigDecimal netCashFlow = totalIncome.subtract(totalExpense);
+        Object[] walletTotals = transactionRepository.getSummary(userId, fromDate, toDate, accountId, null);
+        if (walletTotals != null && walletTotals.length > 0 && walletTotals[0] instanceof Object[] nested) walletTotals = nested;
+        BigDecimal walletIn = walletTotals != null && walletTotals.length >= 2 ? toBigDecimal(walletTotals[0]) : BigDecimal.ZERO;
+        BigDecimal walletOut = walletTotals != null && walletTotals.length >= 2 ? toBigDecimal(walletTotals[1]) : BigDecimal.ZERO;
+        
+        // Calculate average daily expense
+        long days = java.time.temporal.ChronoUnit.DAYS.between(fromDate, toDate) + 1;
+        BigDecimal averageDailyExpense = days > 0 ? totalExpense.divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        
+        // Get largest expense
+        List<Object[]> largestExpenses = transactionRepository.getLargestRecognizedCost(userId, fromDate, toDate, accountId);
+        TransactionSummaryResponse.LargestExpenseDto largestExpense = null;
+        if (!largestExpenses.isEmpty()) {
+            Object[] largest = largestExpenses.get(0);
+            largestExpense = TransactionSummaryResponse.LargestExpenseDto.builder()
+                    .amount(toBigDecimal(largest[0]))
+                    .description((String) largest[1])
+                    .date(LocalDate.parse(largest[2].toString()))
+                    .build();
+        }
+        
+        // Get most frequent category
+        List<Object[]> categoryData = transactionRepository.getRecognizedCategories(userId, fromDate, toDate, accountId);
+        var topCategory = categoryData.stream().max(java.util.Comparator.comparingLong(row -> ((Number) row[2]).longValue()));
+        TransactionSummaryResponse.MostFrequentCategoryDto mostFrequentCategory = null;
+        // Resolve the top category from the same batch as the category breakdown.
+        var categoryIds = categoryData.stream().map(row -> (UUID) row[0]).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, String> categoryNameMap = categoryIds.isEmpty() ? Map.of() :
+                categoryRepository.findAllById(categoryIds).stream().collect(Collectors.toMap(Category::getId, Category::getName));
+        if (topCategory.isPresent()) {
+            Object[] row = topCategory.get();
+            UUID catId = (UUID) row[0];
+            mostFrequentCategory = TransactionSummaryResponse.MostFrequentCategoryDto.builder()
+                    .id(catId)
+                    .name(categoryNameMap.getOrDefault(catId, ""))
+                    .count(((Number) row[2]).intValue())
+                    .totalAmount(toBigDecimal(row[1]))
+                    .build();
+        }
+        
+        // Build summary
+        TransactionSummaryResponse.SummaryDto summary = TransactionSummaryResponse.SummaryDto.builder()
+                .totalIncome(totalIncome)
+                .totalExpense(totalExpense)
+                .netCashFlow(netCashFlow)
+                .walletCashIn(walletIn)
+                .walletCashOut(walletOut)
+                .walletNetCashFlow(walletIn.subtract(walletOut))
+                .averageDailyExpense(averageDailyExpense)
+                .transactionCount(transactionCount.intValue())
+                .largestExpense(largestExpense)
+                .mostFrequentCategory(mostFrequentCategory)
+                .build();
+        
+        // Get by category
+        
+        // Tính tổng thực tế của các danh mục để tỷ lệ phần trăm cộng lại luôn chuẩn 100%
+        BigDecimal sumCategoryAmount = categoryData.stream()
+                .map(data -> toBigDecimal(data[1]))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        final BigDecimal effectiveTotalExpense = sumCategoryAmount.compareTo(BigDecimal.ZERO) > 0
+                ? sumCategoryAmount
+                : (totalExpense != null ? totalExpense : BigDecimal.ZERO);
+        
+        List<TransactionSummaryResponse.CategoryItemDto> byCategory = categoryData.stream()
+                .map(data -> {
+                    UUID catId = (UUID) data[0];
+                    String catName = catId != null ? categoryNameMap.getOrDefault(catId, "") : "";
+                    BigDecimal amount = toBigDecimal(data[1]);
+                    BigDecimal percentage = (effectiveTotalExpense.compareTo(BigDecimal.ZERO) > 0)
+                            ? amount.divide(effectiveTotalExpense, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100))
+                            : BigDecimal.ZERO;
+                    Number count = data[2] instanceof Number num ? num : 0;
+                    BigDecimal avgAmount = toBigDecimal(data[3]);
+                    return TransactionSummaryResponse.CategoryItemDto.builder()
+                            .categoryId(catId)
+                            .categoryName(catName)
+                            .totalAmount(amount)
+                            .percentage(percentage)
+                            .transactionCount(count.intValue())
+                            .averageAmount(avgAmount)
+                            .build();
+                })
+                .toList();
+        
+        // Get by period (flow by day or month)
+        List<TransactionSummaryResponse.PeriodItemDto> byPeriod = new ArrayList<>();
+        try {
+            boolean isDaily = "day".equalsIgnoreCase(groupBy);
+            List<Object[]> flowData = transactionRepository.getRecognizedPeriods(userId, fromDate, toDate, accountId,
+                    isDaily ? "YYYY-MM-DD" : "YYYY-MM");
+            for (Object[] item : flowData) {
+                String dateStr = (String) item[0];
+                BigDecimal inc = toBigDecimal(item[1]);
+                BigDecimal exp = toBigDecimal(item[2]);
+                Number count = (Number) item[3];
+                byPeriod.add(TransactionSummaryResponse.PeriodItemDto.builder()
+                        .date(dateStr)
+                        .income(inc)
+                        .expense(exp)
+                        .net(inc.subtract(exp))
+                        .transactionCount(count != null ? count.intValue() : 0)
+                        .build());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to get flow for summary (groupBy: {}): {}", groupBy, e.getMessage());
+        }
+        
+        return TransactionSummaryResponse.builder()
+                .period(TransactionSummaryResponse.PeriodDto.builder()
+                        .from(fromDate)
+                        .to(toDate)
+                        .groupBy(groupBy)
+                        .build())
+                .summary(summary)
+                .byCategory(byCategory)
+                .byPeriod(byPeriod)
+                .currencyCode("VND") // TODO: Get from user's base currency
+                .build();
+    }
+    
+    // Private helper methods
+    
+    private void validateTransactionRequest(CreateTransactionRequest request) {
+        TransactionType type = request.getTransactionType();
+        
+        // TRANSFER validation
+        if (type == TransactionType.TRANSFER) {
+            if (request.getToAccountId() == null) {
+                throw new BusinessException("To account is required for TRANSFER");
+            }
+            if (request.getAccountId().equals(request.getToAccountId())) {
+                throw new BusinessException("Cannot transfer to the same account");
+            }
+            if (request.getCategoryId() != null) {
+                throw new BusinessException("Category must be null for TRANSFER");
+            }
+        }
+        
+        // INCOME/EXPENSE validation
+        if (type == TransactionType.INCOME || type == TransactionType.EXPENSE) {
+            if (request.getCategoryId() == null) {
+                throw new BusinessException("Category is required for " + type);
+            }
+            if (request.getToAccountId() != null) {
+                throw new BusinessException("To account must be null for " + type);
+            }
+        }
+        
+        // Date validation
+        if (request.getTransactionDate().isAfter(LocalDate.now())) {
+            throw new BusinessException("Transaction date cannot be in the future");
+        }
+    }
+    
+    private String resolveReceiptPath(UUID userId, CreateTransactionRequest request) {
+        String requestedPath = com.finance.finance.common.upload.AttachmentUrlSigner.stripQuery(request.getReceiptUrl());
+        if (request.getReceiptId() != null) {
+            var receipt = receiptRepository.findByIdAndUserId(request.getReceiptId(), userId)
+                    .orElseThrow(() -> new BusinessException("Receipt is unavailable"));
+            if (requestedPath != null && !requestedPath.isBlank() && !Objects.equals(requestedPath, receipt.getImageUrl())) {
+                throw new BusinessException("Receipt image does not match the selected receipt");
+            }
+            return receipt.getImageUrl();
+        }
+        if (requestedPath == null || requestedPath.isBlank()) {
+            return null;
+        }
+        if (!requestedPath.startsWith("/uploads/receipts/")
+                || !receiptRepository.existsByImageUrlAndUserId(requestedPath, userId)) {
+            throw new BusinessException("Receipt image is unavailable");
+        }
+        return requestedPath;
+    }
+
+    private Transaction buildTransaction(UUID userId, CreateTransactionRequest request, String receiptPath) {
+        LocalTime time = request.getTransactionTime() != null ? 
+                request.getTransactionTime() : LocalTime.now();
+        
+        LocalDateTime dateTime = LocalDateTime.of(request.getTransactionDate(), time);
+        Instant occurredAt = dateTime.atZone(ZoneId.systemDefault()).toInstant();
+        
+        // Calculate base amount (assuming same currency for now)
+        BigDecimal exchangeRate = BigDecimal.ONE; // TODO: Get real exchange rate
+        BigDecimal baseAmount = request.getAmount().multiply(exchangeRate);
+        
+        // Build location JSON
+        String locationJson = null;
+        if (request.getLocation() != null) {
+            locationJson = String.format("{\"latitude\":%s,\"longitude\":%s,\"address\":\"%s\"}",
+                    request.getLocation().getLatitude(),
+                    request.getLocation().getLongitude(),
+                    request.getLocation().getAddress());
+        }
+        
+        return Transaction.builder()
+                .userId(userId)
+                .accountId(request.getAccountId())
+                .toAccountId(request.getToAccountId())
+                .categoryId(request.getCategoryId())
+                .receiptId(request.getReceiptId())
+                .receiptUrl(receiptPath)
+                .type(request.getTransactionType())
+                .amount(request.getAmount())
+                .currencyCode(request.getCurrencyCode())
+                .exchangeRate(exchangeRate)
+                .baseAmount(baseAmount)
+                .feeAmount(request.getTransferFee() != null ? request.getTransferFee() : BigDecimal.ZERO)
+                .toAmount(request.getToAmount())
+                .occurredDate(request.getTransactionDate())
+                .occurredAt(occurredAt)
+                .descriptionRaw(request.getDescription())
+                .note(request.getNote())
+                .source(TransactionSource.MANUAL)
+                .isExcludedFromReport(request.getIsExcludedFromReport() != null ? request.getIsExcludedFromReport() : false)
+                .location(locationJson)
+                .categoryStatus(CategoryStatus.CONFIRMED)
+                .build();
+    }
+    
+    private void updateTransactionFields(Transaction transaction, UpdateTransactionRequest request) {
+        if (request.getAccountId() != null) {
+            transaction.setAccountId(request.getAccountId());
+        }
+        if (request.getToAccountId() != null) {
+            transaction.setToAccountId(request.getToAccountId());
+        }
+        if (request.getAmount() != null) {
+            transaction.setAmount(request.getAmount());
+            transaction.setBaseAmount(request.getAmount().multiply(transaction.getExchangeRate()));
+            if (transaction.getType() == TransactionType.TRANSFER) {
+                transaction.setToAmount(request.getAmount());
+            }
+        }
+        if (request.getDescription() != null) {
+            transaction.setDescriptionRaw(request.getDescription());
+        }
+        if (request.getTransactionDate() != null) {
+            transaction.setOccurredDate(request.getTransactionDate());
+            
+            LocalTime time = request.getTransactionTime() != null ? 
+                    request.getTransactionTime() : transaction.getOccurredAt().atZone(ZoneId.systemDefault()).toLocalTime();
+            
+            LocalDateTime dateTime = LocalDateTime.of(request.getTransactionDate(), time);
+            transaction.setOccurredAt(dateTime.atZone(ZoneId.systemDefault()).toInstant());
+        } else if (request.getTransactionTime() != null && transaction.getOccurredDate() != null) {
+            LocalDateTime dateTime = LocalDateTime.of(transaction.getOccurredDate(), request.getTransactionTime());
+            transaction.setOccurredAt(dateTime.atZone(ZoneId.systemDefault()).toInstant());
+        }
+        if (request.getCategoryId() != null) {
+            transaction.setCategoryId(request.getCategoryId());
+        }
+        if (request.getNote() != null) {
+            transaction.setNote(request.getNote());
+        }
+        if (request.getIsExcludedFromReport() != null) {
+            transaction.setExcludedFromReport(request.getIsExcludedFromReport());
+        }
+        if (request.getLocation() != null) {
+            String locationJson = String.format("{\"latitude\":%s,\"longitude\":%s,\"address\":\"%s\"}",
+                    request.getLocation().getLatitude(),
+                    request.getLocation().getLongitude(),
+                    request.getLocation().getAddress());
+            transaction.setLocation(locationJson);
+        }
+    }
+    
+    private Pageable buildPageable(TransactionFilter filter) {
+        Sort.Direction direction = filter.getSortOrder().equalsIgnoreCase("desc") ? 
+                Sort.Direction.DESC : Sort.Direction.ASC;
+        String primarySort = convertSortField(filter.getSortBy());
+        
+        Sort sort = Sort.by(direction, primarySort);
+        if ("occurredDate".equals(primarySort)) {
+            sort = sort.and(Sort.by(direction, "occurredAt"))
+                       .and(Sort.by(direction, "createdAt"));
+        }
+        
+        return PageRequest.of(filter.getPage() - 1, filter.getLimit(), sort);
+    }
+
+    private String convertSortField(String sortBy) {
+        if (sortBy == null) return "occurredDate";
+        return switch (sortBy) {
+            case "transaction_date", "transactionDate", "occurred_date" -> "occurredDate";
+            case "amount" -> "amount";
+            case "created_at", "createdAt" -> "createdAt";
+            default -> "occurredDate";
+        };
+    }
+    
+    private boolean hasFilters(TransactionFilter filter) {
+        return filter.getFromDate() != null ||
+               filter.getToDate() != null ||
+               filter.getAccountId() != null ||
+               filter.getCategoryId() != null ||
+               filter.getTransactionType() != null ||
+               filter.getMinAmount() != null ||
+               filter.getMaxAmount() != null ||
+               filter.getCategoryStatus() != null ||
+               filter.getIsExcludedFromReport() != null;
+    }
+    
+    private TransactionListResponse.SummaryDto calculateSummary(UUID userId, TransactionFilter filter) {
+        LocalDate fromDate = filter.getFromDate() != null ? filter.getFromDate() : LocalDate.now().withDayOfMonth(1);
+        LocalDate toDate = filter.getToDate() != null ? filter.getToDate() : LocalDate.now();
+        
+        BigDecimal totalIncome = BigDecimal.ZERO;
+        BigDecimal totalExpense = BigDecimal.ZERO;
+        int transactionCount = 0;
+
+        Object raw = transactionRepository.getSummary(userId, fromDate, toDate, filter.getAccountId(), filter.getIsExcludedFromReport());
+        Object[] summaryData = null;
+        if (raw instanceof Object[] arr) {
+            if (arr.length > 0 && arr[0] instanceof Object[] nested) {
+                summaryData = nested;
+            } else {
+                summaryData = arr;
+            }
+        }
+        if (summaryData != null && summaryData.length >= 3) {
+            totalIncome = toBigDecimal(summaryData[0]);
+            totalExpense = toBigDecimal(summaryData[1]);
+            if (summaryData[2] instanceof Number num) transactionCount = num.intValue();
+        }
+        
+        BigDecimal netCashFlow = totalIncome.subtract(totalExpense);
+        
+        return TransactionListResponse.SummaryDto.builder()
+                .totalIncome(totalIncome)
+                .totalExpense(totalExpense)
+                .netCashFlow(netCashFlow)
+                .transactionCount(transactionCount)
+                .build();
+    }
+
+    private BigDecimal toBigDecimal(Object obj) {
+        if (obj == null) return BigDecimal.ZERO;
+        if (obj instanceof BigDecimal bd) return bd;
+        if (obj instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+        try {
+            return new BigDecimal(obj.toString());
+        } catch (Exception e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private TransactionResponse.CategoryDto mapToCategoryDto(Category category) {
+        if (category == null) {
+            return null;
+        }
+        return TransactionResponse.CategoryDto.builder()
+                .id(category.getId())
+                .name(category.getName())
+                .icon(category.getIcon())
+                .color(category.getColor())
+                .build();
+    }
+
+    private UUID expenseCategory(Transaction transaction) {
+        return transaction.getType() == TransactionType.EXPENSE ? transaction.getCategoryId() : null;
+    }
+
+    private void discardRolledBackReceipt(java.nio.file.Path directory, String uploadId) {
+        for (String extension : List.of(".jpg", ".png", ".webp")) {
+            try {
+                java.nio.file.Files.deleteIfExists(directory.resolve(uploadId + extension));
+            } catch (java.io.IOException error) {
+                log.warn("Receipt rollback cleanup failed ({})", error.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /**
+     * Upload an attachment/receipt image for a transaction.
+     */
+    @Transactional(rollbackFor = java.io.IOException.class)
+    public TransactionResponse uploadAttachment(UUID userId, UUID transactionId, org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        Transaction transaction = transactionRepository.findByIdAndUserId(transactionId, userId)
+                .orElseThrow(() -> new BusinessException(
+                        "Transaction not found", "TRANSACTION_NOT_FOUND", org.springframework.http.HttpStatus.NOT_FOUND));
+
+        FileUploadValidator.ValidatedUpload validated =
+                fileUploadValidator.validate(file, FileUploadValidator.Policy.RECEIPT);
+
+        java.nio.file.Path uploadDir = java.nio.file.Paths.get("uploads", "receipts");
+        String uploadId = UUID.randomUUID().toString();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCompletion(int status) {
+                        if (status == STATUS_ROLLED_BACK) {
+                            discardRolledBackReceipt(uploadDir, uploadId);
+                        }
+                    }
+                });
+        com.finance.finance.common.upload.ImageCompressionHelper.SavedImage savedImage =
+                imageCompressionHelper.saveCompressed(
+                        file, uploadDir, uploadId, validated, 1600, 0.85f);
+
+        String receiptUrl = "/uploads/receipts/" + savedImage.filename();
+        transaction.setReceiptUrl(receiptUrl);
+        transaction.setUploadedReceiptPath(receiptUrl);
+        try {
+            transactionRepository.saveAndFlush(transaction);
+        } catch (org.springframework.dao.OptimisticLockingFailureException error) {
+            throw new BusinessException("The transaction changed during upload. Retry with the latest version.",
+                    "TRANSACTION_VERSION_CONFLICT", org.springframework.http.HttpStatus.CONFLICT);
+        }
+        mediaThumbnails.afterCommit(uploadDir.resolve(savedImage.filename()));
+
+        Account account = transaction.getAccountId() != null ?
+                accountRepository.findById(transaction.getAccountId()).orElse(null) : null;
+        Account toAccount = transaction.getToAccountId() != null ?
+                accountRepository.findById(transaction.getToAccountId()).orElse(null) : null;
+        Category category = transaction.getCategoryId() != null ?
+                categoryRepository.findById(transaction.getCategoryId()).orElse(null) : null;
+
+        return transactionMapper.toResponse(
+                transaction,
+                account != null ? account.getName() : null,
+                account != null ? account.getIcon() : null,
+                toAccount != null ? toAccount.getName() : null,
+                mapToCategoryDto(category),
+                null,
+                null
+        );
     }
 }
