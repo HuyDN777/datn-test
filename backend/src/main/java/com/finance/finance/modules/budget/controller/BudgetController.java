@@ -73,12 +73,6 @@ public class BudgetController {
         response.put("success", true);
         response.put("data", itemResponse);
         response.put("message", "Đã thiết lập hạn mức danh mục thành công");
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -159,9 +153,98 @@ public class BudgetController {
 
         budgetService.deleteBudget(user.getId(), id, version);
 
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", "Ngân sách đã được xóa");
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        return ResponseEntity.ok(response);
     }
+
+    /**
+     * Thêm budget item (category) vào ngân sách
+     * POST /api/v1/budgets/{id}/items
+     * Idempotent: Prevent duplicate budget item creation
+     */
+    @Idempotent(resourceType = "budget_item")
+    @PostMapping("/{id}/items")
+    public ResponseEntity<Map<String, Object>> addBudgetItem(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @Valid @RequestBody BudgetItemRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        log.info("Add budget item to budget: {} for user: {}", id, user.getId());
+
+        BudgetResponse.BudgetItemResponse itemResponse = budgetService.addBudgetItem(
+                user.getId(), id, request);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", itemResponse);
+        response.put("message", "Đã thêm danh mục vào ngân sách");
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * Cập nhật budget item
+     * PUT /api/v1/budgets/{id}/items/{itemId}
+     */
+    @PutMapping("/{id}/items/{itemId}")
+    public ResponseEntity<Map<String, Object>> updateBudgetItem(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @PathVariable UUID itemId,
+            @Valid @RequestBody UpdateBudgetItemRequest request) {
+        log.info("Update budget item: {} in budget: {} for user: {}", itemId, id, user.getId());
+
+        BudgetResponse.BudgetItemResponse itemResponse = budgetService.updateBudgetItem(
+                user.getId(), id, itemId, request);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", itemResponse);
+        response.put("message", "Đã cập nhật danh mục trong ngân sách");
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Xóa budget item
+     * DELETE /api/v1/budgets/{id}/items/{itemId}
+     */
+    @DeleteMapping("/{id}/items/{itemId}")
+    public ResponseEntity<Map<String, Object>> deleteBudgetItem(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id,
+            @PathVariable UUID itemId) {
+        log.info("Delete budget item: {} from budget: {} for user: {}", itemId, id, user.getId());
+
+        budgetService.deleteBudgetItem(user.getId(), id, itemId);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("message", "Đã xóa danh mục khỏi ngân sách");
+
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Lấy tổng quan tất cả ngân sách
+     * GET /api/v1/budgets/summary
+     */
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Object>> getBudgetsSummary(
+            @AuthenticationPrincipal User user,
+            @RequestParam(required = false, defaultValue = "current_month") String period) {
+        log.info("Get budgets summary for user: {}", user.getId());
+
+        BudgetSummaryResponse summaryResponse = budgetService.getBudgetsSummary(user.getId(), period);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("data", summaryResponse);
+
+        return ResponseEntity.ok(response);
+    }
+
 }
