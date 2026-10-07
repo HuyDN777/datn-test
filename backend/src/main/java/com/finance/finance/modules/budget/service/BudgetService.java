@@ -279,12 +279,6 @@ public class BudgetService {
                 .summary(summary)
                 .build();
     }
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     /**
      * Lấy chi tiết budget
@@ -586,9 +580,360 @@ public class BudgetService {
         }
 
         // Calculate performance (last 6 months)
+        LocalDate fromDate = LocalDate.now().minusMonths(6);
+        LocalDate toDate = LocalDate.now();
+        Object[] perfData = budgetRepository.getPerformanceStatistics(userId, fromDate, toDate);
+        if (perfData != null && perfData.length == 1 && perfData[0] instanceof Object[] nested) {
+            perfData = nested;
+        }
+        Number totalPeriods = statistic(perfData, 0);
+        Number onTrackPeriods = statistic(perfData, 1);
+        Number exceededPeriods = statistic(perfData, 2);
+        Number averageUtilization = statistic(perfData, 3);
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        BudgetSummaryResponse.Performance performance = BudgetSummaryResponse.Performance.builder()
+                .monthsOnTrack(onTrackPeriods.intValue())
+                .monthsExceeded(exceededPeriods.intValue())
+                .successRate(totalPeriods.longValue() > 0 ?
+                        onTrackPeriods.doubleValue() / totalPeriods.doubleValue() * 100 : 0.0)
+                .averageUtilization(averageUtilization.doubleValue())
+                .build();
+
+        // Get spending trends
+        BudgetSummaryResponse.Trends trends = calculateTrends(userId);
+
+        return BudgetSummaryResponse.builder()
+                .currentPeriod(currentPeriod)
+                .byCategory(byCategory)
+                .performance(performance)
+                .trends(trends)
+                .build();
+    }
+
+    /**
+     * Duplicate budget sang kỳ khác
+     */
+    @Transactional
+    public BudgetResponse duplicateBudget(UUID userId, UUID budgetId, DuplicateBudgetRequest request) {
+        log.info("Duplicating budget: {}", budgetId);
+
+        Budget sourceBudget = budgetRepository.findByIdAndUserId(budgetId, userId)
+                .orElseThrow(() -> new BudgetNotFoundException("Không tìm thấy ngân sách"));
+
+        // Check overlapping
+        if (budgetRepository.existsOverlappingBudget(userId, sourceBudget.getPeriodType(),
+                request.getStartDate(), request.getEndDate(), null)) {
+            throw new OverlappingBudgetException("Đã tồn tại ngân sách cho khoảng thời gian này");
+        }
+
+        // Calculate adjusted amounts
+        BigDecimal adjustmentMultiplier = BigDecimal.ONE;
+        if (request.getAdjustAmounts() != null && request.getAdjustAmounts().getPercentage() != null) {
+            adjustmentMultiplier = BigDecimal.ONE.add(
+                    BigDecimal.valueOf(request.getAdjustAmounts().getPercentage())
+                            .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP));
+        }
+
+        BigDecimal newTotalAmount = sourceBudget.getTotalAmount().multiply(adjustmentMultiplier)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        // Create new budget
+        Budget newBudget = Budget.builder()
+                .userId(userId)
+                .name(request.getName())
+                .periodType(sourceBudget.getPeriodType())
+                .startDate(request.getStartDate())
+                .endDate(request.getEndDate())
+                .totalAmount(newTotalAmount)
+                .currencyCode(sourceBudget.getCurrencyCode())
+                .rolloverEnabled(sourceBudget.getRolloverEnabled())
+                .alertThresholdPercentage(sourceBudget.getAlertThresholdPercentage())
+                .spentAmount(BigDecimal.ZERO)
+                .status(BudgetStatus.ON_TRACK)
+                .build();
+
+        newBudget = budgetRepository.save(newBudget);
+
+        // Copy budget items
+        for (BudgetItem sourceItem : sourceBudget.getItems()) {
+            BigDecimal newAmount = sourceItem.getAmount().multiply(adjustmentMultiplier)
+                    .setScale(2, RoundingMode.HALF_UP);
+
+            BudgetItem newItem = BudgetItem.builder()
+                    .budget(newBudget)
+                    .categoryId(sourceItem.getCategoryId())
+                    .amount(newAmount)
+                    .alertThresholdPercentage(sourceItem.getAlertThresholdPercentage())
+                    .spentAmount(BigDecimal.ZERO)
+                    .alertLevel(AlertLevel.OK)
+                    .transactionCount(0)
+                    .build();
+
+            newBudget.addItem(newItem);
+        }
+
+        newBudget = budgetRepository.save(newBudget);
+        log.info("Budget duplicated successfully: {}", newBudget.getId());
+
+        budgetAlerts.evaluate(userId);
+        return mapToResponse(newBudget, false);
+    }
+
+    // ===== Private helper methods =====
+
+    private Number statistic(Object[] values, int index) {
+        if (values == null || index < 0 || index >= values.length || !(values[index] instanceof Number number)) {
+            return BigDecimal.ZERO;
+        }
+        return number;
+    }
+
+    private void recalculateBudgetIfNeeded(Budget budget) {
+        // Recalculate directly to guarantee real-time balance with user transactions
+        recalculateBudget(budget);
+    }
+
+    private void recalculateBudget(Budget budget) {
+        // Recalculate each item from actual transactions first
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        for (BudgetItem item : budget.getItems()) {
+            recalculateBudgetItem(item, budget);
+            if (item.getSpentAmount() != null) {
+                totalSpent = totalSpent.add(item.getSpentAmount());
+            }
+        }
+
+        budget.setSpentAmount(totalSpent);
+        // Update budget status
+        budget.calculateAndUpdateStatus();
+    }
+
+    private void recalculateBudgetItem(BudgetItem item, Budget budget) {
+        BigDecimal actualSpent = transactionRepository.sumSpentByUserIdAndCategoryAndDateRange(
+                budget.getUserId(),
+                item.getCategoryId(),
+                budget.getStartDate(),
+                budget.getEndDate()
+        );
+        long txCount = transactionRepository.countTransactionsByUserIdAndCategoryAndDateRange(
+                budget.getUserId(),
+                item.getCategoryId(),
+                budget.getStartDate(),
+                budget.getEndDate()
+        );
+        item.setSpentAmount(actualSpent != null ? actualSpent : BigDecimal.ZERO);
+        item.setTransactionCount((int) txCount);
+        item.calculateAndUpdateStatus();
+    }
+
+    private AlertLevel calculateAlertLevel(Budget budget) {
+        if (budget.getPercentageUsed() == null) return AlertLevel.OK;
+        if (budget.getPercentageUsed() > 100) return AlertLevel.CRITICAL;
+        if (budget.getPercentageUsed() >= budget.getAlertThresholdPercentage()) return AlertLevel.WARNING;
+        return AlertLevel.OK;
+    }
+
+    private List<String> generateRecommendations(Budget budget, BigDecimal dailyBudgetRemaining,
+                                                 BigDecimal projectedOverspend, long remainingDays) {
+        List<String> recommendations = new ArrayList<>();
+
+        if (projectedOverspend.compareTo(BigDecimal.ZERO) > 0) {
+            recommendations.add(String.format("Dự kiến vượt ngân sách %.0f đồng. " +
+                    "Hãy giảm chi tiêu để không vượt quá.", projectedOverspend.doubleValue()));
+        }
+
+        if (remainingDays > 0) {
+            recommendations.add(String.format("Còn %d ngày, nên chi tối đa %.0f đồng/ngày",
+                    remainingDays, dailyBudgetRemaining.doubleValue()));
+        }
+
+        return recommendations;
+    }
+
+    private BudgetSummaryResponse.Trends calculateTrends(UUID userId) {
+        // TODO: Implement actual trend calculation
+        return BudgetSummaryResponse.Trends.builder()
+                .vsLastMonth(BudgetSummaryResponse.TrendComparison.builder()
+                        .spendingChange(0.0)
+                        .direction("STABLE")
+                        .build())
+                .vsAvg3Months(BudgetSummaryResponse.TrendComparison.builder()
+                        .spendingChange(0.0)
+                        .direction("STABLE")
+                        .build())
+                .build();
+    }
+
+    private BudgetListResponse.Summary calculateListSummary(List<Budget> budgets) {
+        int total = budgets.size();
+        int active = (int) budgets.stream().filter(Budget::isActive).count();
+        int onTrack = (int) budgets.stream().filter(b -> b.getStatus() == BudgetStatus.ON_TRACK).count();
+        int warning = (int) budgets.stream().filter(b -> b.getStatus() == BudgetStatus.WARNING).count();
+        int exceeded = (int) budgets.stream().filter(b -> b.getStatus() == BudgetStatus.EXCEEDED).count();
+
+        return BudgetListResponse.Summary.builder()
+                .totalBudgets(total)
+                .activeBudgets(active)
+                .onTrack(onTrack)
+                .warning(warning)
+                .exceeded(exceeded)
+                .build();
+    }
+
+    private BudgetListResponse.BudgetSummaryItem mapToSummaryItem(Budget budget) {
+        long daysRemaining = ChronoUnit.DAYS.between(LocalDate.now(), budget.getEndDate());
+
+        return BudgetListResponse.BudgetSummaryItem.builder()
+                .id(budget.getId())
+                .name(budget.getName())
+                .periodType(budget.getPeriodType())
+                .startDate(budget.getStartDate())
+                .endDate(budget.getEndDate())
+                .totalAmount(budget.getTotalAmount())
+                .spentAmount(budget.getSpentAmount())
+                .remaining(budget.getRemainingAmount())
+                .percentageUsed(budget.getPercentageUsed())
+                .status(budget.getStatus())
+                .alertLevel(calculateAlertLevel(budget))
+                .daysRemaining((int) daysRemaining)
+                .itemsCount(budget.getItems().size())
+                .categoriesExceeded(budgetItemRepository.countCategoriesExceeded(budget.getId()).intValue())
+                .build();
+    }
+
+    private BudgetResponse mapToResponse(Budget budget, boolean includeDetails) {
+        long totalDays = ChronoUnit.DAYS.between(budget.getStartDate(), budget.getEndDate()) + 1;
+        long elapsedDays = ChronoUnit.DAYS.between(budget.getStartDate(), LocalDate.now()) + 1;
+        long remainingDays = ChronoUnit.DAYS.between(LocalDate.now(), budget.getEndDate());
+
+        List<BudgetResponse.BudgetItemResponse> items = budget.getItems().stream()
+                .map(this::mapItemToResponse)
+                .collect(Collectors.toList());
+
+        BigDecimal calculatedSpent = items.stream()
+                .map(i -> i.getSpentAmount() != null ? i.getSpentAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal remainingAmount = budget.getTotalAmount().subtract(calculatedSpent);
+        Double percentageUsed = (budget.getTotalAmount() != null && budget.getTotalAmount().compareTo(BigDecimal.ZERO) > 0)
+                ? calculatedSpent.divide(budget.getTotalAmount(), 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100)).doubleValue()
+                : 0.0;
+
+        BudgetStatus currentStatus = BudgetStatus.ON_TRACK;
+        if (percentageUsed > 100) {
+            currentStatus = BudgetStatus.EXCEEDED;
+        } else if (percentageUsed >= budget.getAlertThresholdPercentage()) {
+            currentStatus = BudgetStatus.WARNING;
+        }
+
+        BigDecimal dailyBudgetRemaining = remainingDays > 0 ?
+                remainingAmount.divide(BigDecimal.valueOf(remainingDays), 2, RoundingMode.HALF_UP) :
+                BigDecimal.ZERO;
+
+        BigDecimal projectedSpending = elapsedDays > 0 && elapsedDays <= totalDays ?
+                calculatedSpent.divide(BigDecimal.valueOf(elapsedDays), 2, RoundingMode.HALF_UP)
+                        .multiply(BigDecimal.valueOf(totalDays)) :
+                calculatedSpent;
+
+        return BudgetResponse.builder()
+                .id(budget.getId())
+                .name(budget.getName())
+                .periodType(budget.getPeriodType())
+                .startDate(budget.getStartDate())
+                .endDate(budget.getEndDate())
+                .totalAmount(budget.getTotalAmount())
+                .spentAmount(calculatedSpent)
+                .remaining(remainingAmount)
+                .percentageUsed(percentageUsed)
+                .currencyCode(budget.getCurrencyCode())
+                .status(currentStatus)
+                .alertLevel(calculateAlertLevel(budget))
+                .rolloverEnabled(budget.getRolloverEnabled())
+                .alertThresholdPercentage(budget.getAlertThresholdPercentage())
+                .daysTotal((int) totalDays)
+                .daysElapsed((int) elapsedDays)
+                .daysRemaining((int) remainingDays)
+                .dailyBudgetRemaining(dailyBudgetRemaining)
+                .projectedSpending(projectedSpending)
+                .items(items)
+                .itemsCount(items.size())
+                .categoriesExceeded(budgetItemRepository.countCategoriesExceeded(budget.getId()).intValue())
+                .createdAt(budget.getCreatedAt())
+                .updatedAt(budget.getUpdatedAt())
+                .version(budget.getVersion())
+                .build();
+    }
+
+    private BudgetResponse.BudgetItemResponse mapItemToResponse(BudgetItem item) {
+        long totalDays = ChronoUnit.DAYS.between(item.getBudget().getStartDate(), 
+                item.getBudget().getEndDate()) + 1;
+        long elapsedDays = ChronoUnit.DAYS.between(item.getBudget().getStartDate(), LocalDate.now()) + 1;
+
+        BigDecimal actualSpent = transactionRepository.sumSpentByUserIdAndCategoryAndDateRange(
+                item.getBudget().getUserId(),
+                item.getCategoryId(),
+                item.getBudget().getStartDate(),
+                item.getBudget().getEndDate()
+        );
+        BigDecimal itemSpent = actualSpent != null ? actualSpent : BigDecimal.ZERO;
+        long txCount = transactionRepository.countTransactionsByUserIdAndCategoryAndDateRange(
+                item.getBudget().getUserId(),
+                item.getCategoryId(),
+                item.getBudget().getStartDate(),
+                item.getBudget().getEndDate()
+        );
+
+        BigDecimal itemRemaining = item.getAmount() != null ? item.getAmount().subtract(itemSpent) : BigDecimal.ZERO;
+        Double itemPercentage = (item.getAmount() != null && item.getAmount().compareTo(BigDecimal.ZERO) > 0)
+                ? itemSpent.divide(item.getAmount(), 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100)).doubleValue()
+                : 0.0;
+
+        AlertLevel alertLevel = AlertLevel.OK;
+        if (itemPercentage > 100) {
+            alertLevel = AlertLevel.CRITICAL;
+        } else if (itemPercentage >= item.getAlertThresholdPercentage()) {
+            alertLevel = AlertLevel.WARNING;
+        }
+
+        BigDecimal dailyAverage = elapsedDays > 0 ?
+                itemSpent.divide(BigDecimal.valueOf(elapsedDays), 2, RoundingMode.HALF_UP) :
+                BigDecimal.ZERO;
+
+        BigDecimal projectedTotal = dailyAverage.multiply(BigDecimal.valueOf(totalDays));
+        Boolean onTrack = item.getAmount() != null && projectedTotal.compareTo(item.getAmount()) <= 0;
+
+        com.finance.finance.modules.category.entity.Category cat = categoryRepository
+                .findById(item.getCategoryId()).orElse(null);
+
+        String catName = cat != null ? cat.getName() : "Danh mục";
+        String catIcon = cat != null && cat.getIcon() != null ? cat.getIcon() : "wallet";
+        String catColor = cat != null && cat.getColor() != null ? cat.getColor() : "#07543f";
+
+        return BudgetResponse.BudgetItemResponse.builder()
+                .id(item.getId())
+                .name(item.getName())
+                .category(BudgetResponse.CategoryInfo.builder()
+                        .id(item.getCategoryId())
+                        .name(catName)
+                        .icon(catIcon)
+                        .color(catColor)
+                        .build())
+                .amount(item.getAmount())
+                .spentAmount(itemSpent)
+                .remaining(itemRemaining)
+                .percentageUsed(itemPercentage)
+                .alertLevel(alertLevel)
+                .alertThresholdPercentage(item.getAlertThresholdPercentage())
+                .dailyAverage(dailyAverage)
+                .projectedTotal(projectedTotal)
+                .onTrack(onTrack)
+                .transactionCount((int) txCount)
+                .build();
+    }
+
+    private String getCategoryName(UUID categoryId) {
+        return categoryRepository.findById(categoryId)
+                .map(com.finance.finance.modules.category.entity.Category::getName)
+                .orElse("Danh mục");
     }
 }
