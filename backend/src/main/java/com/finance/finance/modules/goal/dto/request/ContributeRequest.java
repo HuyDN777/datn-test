@@ -6,12 +6,6 @@ import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
@@ -21,9 +15,14 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+public class ContributeRequest {
+    
+    @NotNull(message = "Số tiền đóng góp không được để trống")
+    @DecimalMin(value = "0.0", inclusive = false, message = "Số tiền đóng góp phải > 0")
+    private BigDecimal amount;
+    
+    @Size(max = 500, message = "Ghi chú tối đa 500 ký tự")
+    private String note;
+    
+    private UUID sourceAccountId;
 }
