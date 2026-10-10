@@ -249,12 +249,6 @@ public class GoalService {
                 defaultAccountId = accountRepository.findAllByUserId(userId)
                         .stream()
                         .filter(acc -> acc.getAccountType() == com.finance.finance.common.enums.AccountType.CASH)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                         .findFirst()
                         .or(() -> accountRepository.findAllByUserId(userId).stream().findFirst())
                         .map(Account::getId)
@@ -524,4 +518,321 @@ public class GoalService {
             transactionId = transactionService.createTransaction(userId, transactionRequest).getId();
         }
 
-// [WIP] Can ra soat lai phan xu ly du lieu
+        // Lưu bản ghi contribution với số âm đại diện cho rút tiền
+        GoalContribution contribution = GoalContribution.builder()
+                .goal(goal)
+                .amount(withdrawAmount.negate())
+                .note(request.getNote() != null && !request.getNote().isBlank() ? request.getNote() : "Rút tiền từ quỹ " + goal.getName())
+                .sourceAccountId(childWalletOpt.isPresent() ? childWalletOpt.get().getId() : request.getTargetAccountId())
+                .transactionId(transactionId)
+                .build();
+
+        contribution = contributionRepository.save(contribution);
+
+        // Giảm số dư hiện tại của mục tiêu/tiết kiệm
+        goal.setCurrentAmount(goal.getCurrentAmount().subtract(withdrawAmount));
+
+        // Nếu mục tiêu trước đó ACHIEVED nhưng giờ rút xuống dưới targetAmount thì trở lại IN_PROGRESS
+        if (goal.getStatus() == GoalStatus.ACHIEVED && goal.getTargetAmount() != null && goal.getTargetAmount().compareTo(BigDecimal.ZERO) > 0) {
+            if (goal.getCurrentAmount().compareTo(goal.getTargetAmount()) < 0) {
+                goal.setStatus(GoalStatus.IN_PROGRESS);
+                goal.setCompletedAt(null);
+            }
+        }
+
+        goalRepository.save(goal);
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.GOAL_CONTRIBUTION_ADDED)
+                    .actorId(userId)
+                    .subjectUserId(userId)
+                    .resourceType("GOAL")
+                    .resourceId(goalId)
+                    .relatedResourceId(contribution.getId())
+                    .newValues(Map.of("amount", request.getAmount(), "currentAmount", goal.getCurrentAmount()))
+                    .build());
+        }
+
+        return ContributeResponse.builder()
+                .contributionId(contribution.getId())
+                .goalId(goalId)
+                .amount(withdrawAmount.negate())
+                .newCurrentAmount(goal.getCurrentAmount())
+                .newPercentage(goal.getPercentageComplete())
+                .remaining(goal.getRemaining())
+                .contributedAt(contribution.getContributedAt())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public GoalProgressResponse getGoalProgress(UUID userId, UUID goalId) {
+        log.info("Getting goal progress: {}", goalId);
+
+        Goal goal = goalRepository.findByIdWithContributions(goalId, userId)
+                .orElseThrow(() -> new GoalNotFoundException("Không tìm thấy mục tiêu"));
+
+        // Calculate current status
+        Double expectedPercentage = calculateExpectedPercentage(goal);
+        Double currentPercentage = goal.getPercentageComplete();
+        Boolean onTrack = currentPercentage >= expectedPercentage;
+
+        GoalProgressResponse.CurrentStatus currentStatus = GoalProgressResponse.CurrentStatus.builder()
+                .percentageComplete(currentPercentage)
+                .onTrack(onTrack)
+                .expectedPercentageByNow(expectedPercentage)
+                .behindByPercentage(expectedPercentage - currentPercentage)
+                .build();
+
+        // Calculate forecast
+        LocalDate forecastDate = calculateForecastDate(goal);
+        Integer behindDays = goal.getTargetDate() != null ? 
+                (int) ChronoUnit.DAYS.between(goal.getTargetDate(), forecastDate) : 0;
+
+        GoalProgressResponse.Forecast forecast = GoalProgressResponse.Forecast.builder()
+                .expectedCompletionDate(forecastDate)
+                .behindScheduleDays(Math.max(0, behindDays))
+                .needToSaveMonthly(goal.getSuggestedMonthlySaving())
+                .build();
+
+        // Build history
+        List<GoalProgressResponse.HistoryPoint> history = goal.getContributions().stream()
+                .map(c -> GoalProgressResponse.HistoryPoint.builder()
+                        .date(c.getContributedAt().toLocalDate())
+                        .amount(c.getAmount())
+                        .percentage(null) // TODO: Calculate percentage at that time
+                        .build())
+                .collect(Collectors.toList());
+
+        return GoalProgressResponse.builder()
+                .goal(GoalProgressResponse.GoalInfo.builder()
+                        .id(goal.getId())
+                        .name(goal.getName())
+                        .build())
+                .currentStatus(currentStatus)
+                .forecast(forecast)
+                .history(history)
+                .chartData(new ArrayList<>()) // TODO: Generate chart data
+                .build();
+    }
+
+    @Transactional
+    public GoalResponse completeGoal(UUID userId, UUID goalId, CompleteGoalRequest request) {
+        log.info("Completing goal: {}", goalId);
+
+        Goal goal = goalRepository.findOwnedForUpdate(goalId, userId)
+                .orElseThrow(() -> new GoalNotFoundException("Không tìm thấy mục tiêu"));
+
+        goal.complete(request.getCompletedNote(), request.getActualAmountUsed());
+        goalRepository.save(goal);
+        if (systemAuditService != null) {
+            systemAuditService.recordSimple(AuditEventType.GOAL_COMPLETED, "GOAL", goalId,
+                    Map.of("currentAmount", goal.getCurrentAmount()));
+        }
+
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.GOAL_CREATED)
+                    .actorId(userId)
+                    .subjectUserId(userId)
+                    .resourceType("GOAL")
+                    .resourceId(goal.getId())
+                    .newValues(Map.of("targetAmount", goal.getTargetAmount(), "currentAmount", goal.getCurrentAmount()))
+                    .build());
+        }
+
+        return mapToResponse(goal, false);
+    }
+
+    @Transactional(readOnly = true)
+    public GoalSummaryResponse getGoalsSummary(UUID userId) {
+        log.info("Getting goals summary for user: {}", userId);
+
+        List<Object[]> statusCounts = goalRepository.countByStatusGrouped(userId);
+        Map<GoalStatus, Long> statusMap = statusCounts.stream()
+                .collect(Collectors.toMap(
+                        row -> (GoalStatus) row[0],
+                        row -> ((Number) row[1]).longValue()
+                ));
+
+        Long totalGoals = statusMap.values().stream().mapToLong(Long::longValue).sum();
+        Long inProgress = statusMap.getOrDefault(GoalStatus.IN_PROGRESS, 0L);
+        Long completed = statusMap.getOrDefault(GoalStatus.ACHIEVED, 0L);
+
+        BigDecimal totalTarget = goalRepository.calculateTotalTarget(userId);
+        BigDecimal totalSaved = goalRepository.calculateTotalSaved(userId);
+        Double overallProgress = totalTarget.compareTo(BigDecimal.ZERO) > 0 ?
+                totalSaved.divide(totalTarget, 4, RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(100)).doubleValue() : 0.0;
+
+        // Calculate on track vs behind
+        List<Goal> activeGoals = goalRepository.findActiveGoals(userId);
+        long onTrack = activeGoals.stream()
+                .filter(g -> g.getPercentageComplete() >= calculateExpectedPercentage(g))
+                .count();
+        long behindSchedule = activeGoals.size() - onTrack;
+
+        GoalSummaryResponse.Summary summary = GoalSummaryResponse.Summary.builder()
+                .totalGoals(totalGoals.intValue())
+                .inProgress(inProgress.intValue())
+                .completed(completed.intValue())
+                .onTrack((int) onTrack)
+                .behindSchedule((int) behindSchedule)
+                .totalTargetAmount(totalTarget)
+                .totalSaved(totalSaved)
+                .overallProgress(overallProgress)
+                .build();
+
+        // By type
+        List<Object[]> byTypeData = goalRepository.getSummaryByType(userId);
+        List<GoalSummaryResponse.ByType> byType = byTypeData.stream()
+                .map(row -> GoalSummaryResponse.ByType.builder()
+                        .type((com.finance.finance.common.enums.GoalType) row[0])
+                        .count(((Number) row[1]).intValue())
+                        .totalTarget((BigDecimal) row[2])
+                        .totalSaved((BigDecimal) row[3])
+                        .build())
+                .collect(Collectors.toList());
+
+        return GoalSummaryResponse.builder()
+                .summary(summary)
+                .byType(byType)
+                .build();
+    }
+
+    // Helper methods
+    private GoalListResponse.GoalSummaryItem mapToSummaryItem(Goal goal) {
+        return GoalListResponse.GoalSummaryItem.builder()
+                .id(goal.getId())
+                .name(goal.getName())
+                .goalType(goal.getGoalType())
+                .targetAmount(goal.getTargetAmount())
+                .currentAmount(goal.getCurrentAmount())
+                .percentageComplete(goal.getPercentageComplete())
+                .status(goal.getStatus())
+                .targetDate(goal.getTargetDate())
+                .daysRemaining(goal.getDaysRemaining())
+                .icon(goal.getIcon())
+                .color(goal.getColor())
+                .build();
+    }
+
+    private GoalResponse mapToResponse(Goal goal, boolean includeDetails) {
+        GoalResponse.GoalResponseBuilder builder = GoalResponse.builder()
+                .id(goal.getId())
+                .name(goal.getName())
+                .goalType(goal.getGoalType())
+                .targetAmount(goal.getTargetAmount())
+                .currentAmount(goal.getCurrentAmount())
+                .remaining(goal.getRemaining())
+                .percentageComplete(goal.getPercentageComplete())
+                .currencyCode(goal.getCurrencyCode())
+                .status(goal.getStatus())
+                .priority(goal.getPriority())
+                .icon(goal.getIcon())
+                .color(goal.getColor())
+                .description(goal.getDescription())
+                .targetDate(goal.getTargetDate())
+                .daysTotal(goal.getDaysTotal())
+                .daysElapsed(goal.getDaysElapsed())
+                .daysRemaining(goal.getDaysRemaining())
+                .suggestedMonthlySaving(goal.getSuggestedMonthlySaving())
+                .createdAt(goal.getCreatedAt())
+                .updatedAt(goal.getUpdatedAt())
+                .version(goal.getVersion());
+
+        // Auto save settings
+        if (goal.getAutoSaveEnabled()) {
+            builder.autoSave(GoalResponse.AutoSaveSettings.builder()
+                    .enabled(goal.getAutoSaveEnabled())
+                    .amount(goal.getAutoSaveAmount())
+                    .frequency(goal.getAutoSaveFrequency())
+                    .nextContributionDate(goal.getNextContributionDate())
+                    .build());
+        }
+
+        // Progress info
+        Double expectedPercentage = calculateExpectedPercentage(goal);
+        builder.progress(GoalResponse.ProgressInfo.builder()
+                .onTrack(goal.getPercentageComplete() >= expectedPercentage)
+                .expectedAmountByNow(goal.getTargetAmount().multiply(BigDecimal.valueOf(expectedPercentage / 100)))
+                .aheadBehind(goal.getCurrentAmount().subtract(goal.getTargetAmount().multiply(BigDecimal.valueOf(expectedPercentage / 100))))
+                .completionForecastDate(calculateForecastDate(goal))
+                .build());
+
+        if (includeDetails) {
+            // Contributions sorted by contributedAt DESC
+            List<GoalContribution> contributions = contributionRepository.findByGoalId(goal.getId());
+            builder.contributions(contributions.stream()
+                    .map(this::mapContributionToResponse)
+                    .collect(Collectors.toList()));
+        }
+
+        // Completion info
+        if (goal.getStatus() == GoalStatus.ACHIEVED) {
+            builder.completedAt(goal.getCompletedAt())
+                    .completedNote(goal.getCompletedNote())
+                    .actualAmountUsed(goal.getActualAmountUsed())
+                    .leftover(goal.getCurrentAmount().subtract(goal.getActualAmountUsed() != null ? goal.getActualAmountUsed() : BigDecimal.ZERO));
+        }
+
+        return builder.build();
+    }
+
+    private GoalResponse.ContributionInfo mapContributionToResponse(GoalContribution contribution) {
+        String accountName = null;
+        if (contribution.getSourceAccountId() != null) {
+            accountName = accountRepository.findById(contribution.getSourceAccountId())
+                    .map(Account::getName)
+                    .or(() -> childWalletRepository.findById(contribution.getSourceAccountId())
+                            .map(ChildWallet::getChildName)
+                            .map(name -> "Ví của " + name))
+                    .orElse(null);
+        }
+        return GoalResponse.ContributionInfo.builder()
+                .id(contribution.getId())
+                .amount(contribution.getAmount())
+                .note(contribution.getNote())
+                .sourceAccountId(contribution.getSourceAccountId())
+                .sourceAccountName(accountName)
+                .contributedAt(contribution.getContributedAt())
+                .build();
+    }
+
+    private Double calculateExpectedPercentage(Goal goal) {
+        if (goal.getTargetDate() == null || goal.getCreatedAt() == null) return 0.0;
+        
+        long totalDays = ChronoUnit.DAYS.between(goal.getCreatedAt().toLocalDate(), goal.getTargetDate());
+        long elapsedDays = ChronoUnit.DAYS.between(goal.getCreatedAt().toLocalDate(), LocalDate.now());
+        
+        if (totalDays <= 0) return 100.0;
+        return Math.min(100.0, (double) elapsedDays / totalDays * 100);
+    }
+
+    private LocalDate calculateForecastDate(Goal goal) {
+        if (goal.getCreatedAt() == null || goal.getTargetAmount() == null || goal.getTargetAmount().compareTo(BigDecimal.ZERO) == 0) {
+            return goal.getTargetDate() != null ? goal.getTargetDate() : LocalDate.now();
+        }
+        
+        long daysElapsed = ChronoUnit.DAYS.between(goal.getCreatedAt().toLocalDate(), LocalDate.now());
+        if (daysElapsed == 0) return goal.getTargetDate();
+        
+        if (goal.getCurrentAmount().compareTo(BigDecimal.ZERO) == 0) {
+            return goal.getTargetDate() != null ? goal.getTargetDate() : LocalDate.now();
+        }
+
+        double dailyProgress = goal.getCurrentAmount().doubleValue() / daysElapsed;
+        double daysNeeded = goal.getTargetAmount().doubleValue() / dailyProgress;
+        
+        return goal.getCreatedAt().toLocalDate().plusDays((long) daysNeeded);
+    }
+
+    private LocalDate calculateNextContributionDate(com.finance.finance.common.enums.AutoSaveFrequency frequency) {
+        LocalDate now = LocalDate.now();
+        switch (frequency) {
+            case DAILY: return now.plusDays(1);
+            case WEEKLY: return now.plusWeeks(1);
+            case MONTHLY: return now.plusMonths(1);
+            case QUARTERLY: return now.plusMonths(3);
+            default: return now.plusMonths(1);
+        }
+    }
+}
