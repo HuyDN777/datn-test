@@ -47,12 +47,6 @@ public class GoalController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
         GoalResponse response = goalService.createGoal(user.getId(), request);
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -106,9 +100,66 @@ public class GoalController {
             @AuthenticationPrincipal User user
     ) {
         goalService.deleteGoal(user.getId(), id);
+        return ResponseEntity.noContent().build();
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * 6. Đóng góp vào mục tiêu
+     * POST /api/goals/{id}/contribute
+     * Idempotent: Prevent duplicate contributions
+     */
+    @Idempotent(resourceType = "goal_contribution")
+    @PostMapping("/{id}/contribute")
+    public ResponseEntity<ContributeResponse> contribute(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody ContributeRequest request,
+            @AuthenticationPrincipal User user,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
+    ) {
+        ContributeResponse response = goalService.contribute(user.getId(), id, request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Rút tiền từ mục tiêu / khoản tiết kiệm
+     * POST /api/v1/goals/{id}/withdraw
+     * Idempotent: Prevent duplicate withdrawal
+     */
+    @Idempotent(resourceType = "goal_withdrawal")
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<ContributeResponse> withdraw(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody com.finance.finance.modules.goal.dto.request.WithdrawGoalRequest request,
+            @AuthenticationPrincipal User user,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
+    ) {
+        ContributeResponse response = goalService.withdraw(user.getId(), id, request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 8. Đánh dấu mục tiêu hoàn thành
+     * PUT /api/goals/{id}/complete
+     */
+    @PutMapping("/{id}/complete")
+    public ResponseEntity<GoalResponse> completeGoal(
+            @PathVariable java.util.UUID id,
+            @Valid @RequestBody CompleteGoalRequest request,
+            @AuthenticationPrincipal User user
+    ) {
+        GoalResponse response = goalService.completeGoal(user.getId(), id, request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * 10. Lấy tổng quan các mục tiêu
+     * GET /api/goals/summary
+     */
+    @GetMapping("/summary")
+    public ResponseEntity<GoalSummaryResponse> getGoalsSummary(
+            @AuthenticationPrincipal User user
+    ) {
+        GoalSummaryResponse response = goalService.getGoalsSummary(user.getId());
+        return ResponseEntity.ok(response);
     }
 }
