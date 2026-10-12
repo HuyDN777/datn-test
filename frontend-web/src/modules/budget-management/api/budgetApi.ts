@@ -72,12 +72,6 @@ export interface BudgetResponse {
   version?: number;
 }
 
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 export interface BudgetListResponse {
   budgets: BudgetSummaryItem[];
   summary: {
@@ -157,10 +151,97 @@ export const budgetApi = {
       },
       { freshTimeMs: 15_000, staleTimeMs: 60_000 }
     );
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  // Lấy chi tiết ngân sách
+  getBudgetById: async (id: string): Promise<BudgetResponse> => {
+    const res = await api.get<{ success: boolean; data: BudgetResponse }>(`/budgets/${id}`);
+    return res.data?.data;
+  },
+
+  // Tạo ngân sách mới
+  createBudget: async (payload: CreateBudgetPayload): Promise<BudgetResponse> => {
+    const res = await api.post<{ success: boolean; data: BudgetResponse; message: string }>('/budgets', payload);
+    invalidateQueryCache('budgets:');
+    return res.data?.data;
+  },
+
+  // Cập nhật ngân sách
+  updateBudget: async (id: string, payload: UpdateBudgetPayload): Promise<BudgetResponse> => {
+    const res = await api.put<{ success: boolean; data: BudgetResponse; message: string }>(`/budgets/${id}`, payload);
+    invalidateQueryCache('budgets:');
+    return res.data?.data;
+  },
+
+  // Xóa ngân sách
+  deleteBudget: async (id: string, version: number): Promise<void> => {
+    await api.delete(`/budgets/${id}`, { params: { version } });
+    invalidateQueryCache('budgets:');
+  },
+
+  // Thêm item vào ngân sách
+  addBudgetItem: async (budgetId: string, payload: CreateBudgetItemRequest): Promise<BudgetItemResponse> => {
+    const res = await api.post<{ success: boolean; data: BudgetItemResponse }>(`/budgets/${budgetId}/items`, payload);
+    invalidateQueryCache('budgets:');
+    return res.data?.data;
+  },
+
+  // Thêm nhanh hạn mức cho 1 danh mục chi tiêu theo tháng
+  addCategoryBudgetForMonth: async (params: {
+    year: number;
+    month: number;
+    categoryId: string;
+    name?: string;
+    amount: number;
+    alertThresholdPercentage?: number;
+  }): Promise<BudgetItemResponse> => {
+    const res = await api.post<{ success: boolean; data: BudgetItemResponse; message: string }>(
+      '/budgets/category-item',
+      {
+        categoryId: params.categoryId,
+        name: params.name,
+        amount: params.amount,
+        alertThresholdPercentage: params.alertThresholdPercentage || 80,
+      },
+      {
+        params: { year: params.year, month: params.month },
+      }
+    );
+    invalidateQueryCache('budgets:');
+    return res.data?.data;
+  },
+
+  // Cập nhật item trong ngân sách
+  updateBudgetItem: async (
+    budgetId: string,
+    itemId: string,
+    payload: { name?: string; amount?: number; alertThresholdPercentage?: number; version?: number }
+  ): Promise<BudgetItemResponse> => {
+    const res = await api.put<{ success: boolean; data: BudgetItemResponse; message: string }>(
+      `/budgets/${budgetId}/items/${itemId}`,
+      payload
+    );
+    invalidateQueryCache('budgets:');
+    return res.data?.data;
+  },
+
+  // Xóa item khỏi ngân sách
+  deleteBudgetItem: async (budgetId: string, itemId: string): Promise<void> => {
+    await api.delete(`/budgets/${budgetId}/items/${itemId}`);
+    invalidateQueryCache('budgets:');
+  },
+
+  // Lấy tổng quan ngân sách
+  getBudgetsSummary: async (period: string = 'current_month'): Promise<BudgetSummaryOverview> => {
+    return fetchWithCache(
+      `budgets:summary:${period}`,
+      async () => {
+        const res = await api.get<{ success: boolean; data: BudgetSummaryOverview }>('/budgets/summary', {
+          params: { period },
+        });
+        return res.data?.data;
+      },
+      { freshTimeMs: 15_000, staleTimeMs: 60_000 }
+    );
+  },
 };
