@@ -60,12 +60,6 @@ export interface GoalResponse {
   completedNote?: string;
   createdAt?: string;
 }
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 
 export interface GoalSummaryResponse {
   summary: {
@@ -133,10 +127,83 @@ export interface ContributeRequest {
   amount: number;
   note?: string;
   sourceAccountId?: string;
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+export const goalApi = {
+  // Lấy danh sách mục tiêu
+  getGoals: async (status?: GoalStatus): Promise<GoalListResponse> => {
+    return fetchWithCache(
+      `goals:list:${status || 'ALL'}`,
+      async () => {
+        const params = status ? { status } : {};
+        const res = await api.get<GoalListResponse>('/goals', { params });
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 60_000 }
+    );
+  },
+
+  // Lấy tổng quan mục tiêu
+  getGoalsSummary: async (): Promise<GoalSummaryResponse> => {
+    return fetchWithCache(
+      'goals:summary',
+      async () => {
+        const res = await api.get<GoalSummaryResponse>('/goals/summary');
+        return res.data;
+      },
+      { freshTimeMs: 20_000, staleTimeMs: 60_000 }
+    );
+  },
+
+  // Lấy chi tiết 1 mục tiêu
+  getGoalById: async (id: string): Promise<GoalResponse> => {
+    const res = await api.get<GoalResponse>(`/goals/${id}`);
+    return res.data;
+  },
+
+  // Tạo mục tiêu mới
+  createGoal: async (data: CreateGoalRequest): Promise<GoalResponse> => {
+    const res = await api.post<GoalResponse>('/goals', {
+      currencyCode: 'VND',
+      priority: 'MEDIUM',
+      autoSaveEnabled: false,
+      ...data,
+    });
+    invalidateQueryCache('goals:');
+    return res.data;
+  },
+
+  // Cập nhật mục tiêu
+  updateGoal: async (id: string, data: UpdateGoalRequest): Promise<GoalResponse> => {
+    const res = await api.put<GoalResponse>(`/goals/${id}`, data);
+    invalidateQueryCache('goals:');
+    return res.data;
+  },
+
+  // Xóa mục tiêu
+  deleteGoal: async (id: string): Promise<void> => {
+    await api.delete(`/goals/${id}`);
+    invalidateQueryCache('goals:');
+  },
+
+  // Nạp tiền / đóng góp vào mục tiêu
+  contribute: async (id: string, data: ContributeRequest): Promise<any> => {
+    const res = await api.post(`/goals/${id}/contribute`, data);
+    invalidateQueryCache(['goals:', 'accounts:', 'transactions:']);
+    return res.data;
+  },
+
+  // Rút tiền từ mục tiêu về ví/tài khoản
+  withdraw: async (id: string, data: { amount: number; note?: string; targetAccountId?: string }): Promise<any> => {
+    const res = await api.post(`/goals/${id}/withdraw`, data);
+    invalidateQueryCache(['goals:', 'accounts:', 'transactions:']);
+    return res.data;
+  },
+
+  // Đánh dấu hoàn thành
+  completeGoal: async (id: string, note?: string): Promise<GoalResponse> => {
+    const res = await api.put<GoalResponse>(`/goals/${id}/complete`, { note });
+    invalidateQueryCache('goals:');
+    return res.data;
+  },
 };
