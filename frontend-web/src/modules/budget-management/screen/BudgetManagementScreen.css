@@ -219,9 +219,138 @@ html.dark .btn-budget-add:hover {
   color: #ffffff !important;
 }
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+/* 8. Badge trạng thái phần trăm (10%, 0%, 2%, etc.) */
+html.dark .budget-badge-safe {
+  background-color: #08281e !important;
+  border: 1px solid #11503c !important;
+  color: #10b981 !important;
+}
+
+html.dark .budget-badge-warn {
+  background-color: #2a1c07 !important;
+  border: 1px solid #573a0e !important;
+  color: #fbbf24 !important;
+}
+
+html.dark .budget-badge-over {
+  background-color: #2a0b12 !important;
+  border: 1px solid #4c1d24 !important;
+  color: #f43f5e !important;
+}
+
+/* 9. Modal / Dialog */
+html.dark .budget-modal-card {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .budget-modal-card input,
+html.dark .budget-modal-card select {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .budget-modal-card input:focus,
+html.dark .budget-modal-card select:focus {
+  border-color: #10b981 !important;
+}
+
+html.dark .budget-modal-card .budget-detail-summary-box {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+/* 10. Nút Xóa & Sửa trong Modal (tránh chói mắt trong dark mode) */
+html.dark .btn-budget-delete {
+  background-color: #1a1014 !important;
+  border-color: #3b1d24 !important;
+  color: #f43f5e !important;
+}
+
+html.dark .btn-budget-delete:hover {
+  background-color: #27141a !important;
+  border-color: #55212c !important;
+  color: #fb7185 !important;
+}
+
+html.dark .btn-budget-edit {
+  background-color: #08211a !important;
+  border-color: #124334 !important;
+  color: #34d399 !important;
+}
+
+html.dark .btn-budget-edit:hover {
+  background-color: #0d3026 !important;
+  border-color: #195a46 !important;
+  color: #6ee7b7 !important;
+}
+
+html.dark .btn-budget-close {
+  background-color: #1F2937 !important;
+  border: 1px solid #1E293B !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .btn-budget-close:hover {
+  background-color: #1E293B !important;
+  color: #ffffff !important;
+}
+
+/* ========================================================
+   RESPONSIVE DESIGN CHO ĐIỆN THOẠI (<= 768px)
+   ======================================================== */
+@media (max-width: 768px) {
+  .budget-management-page {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    padding-bottom: 95px !important;
+  }
+
+  .budget-stat-card,
+  .budget-hero-alert-card {
+    border-radius: 16px;
+    padding: 14px 16px;
+    min-height: auto;
+  }
+
+  .budget-stat-card p.text-2xl,
+  .budget-hero-alert-card p.text-2xl {
+    font-size: 20px !important;
+  }
+
+  .budget-item-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+  }
+
+  .budget-modal-card {
+    max-height: 90vh !important;
+    border-radius: 20px !important;
+    padding: 18px 16px !important;
+  }
+}
+
+/* Subtle scrollbar for viewport-locked budget list */
+.budget-pane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.budget-pane-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.budget-pane-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.budget-pane-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.budget-pane-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.7);
+}
+html.dark .budget-pane-scroll {
+  scrollbar-color: rgba(71, 85, 105, 0.6) transparent;
 }
