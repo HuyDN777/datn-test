@@ -723,12 +723,6 @@ export function BudgetScreen({
                   textAlign: 'center',
                 }}
               >
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
                 Chưa có ngân sách tháng {currentMonth}/{currentYear}
               </Text>
               <Text
@@ -1503,10 +1497,923 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                     styles.tabToggleBtn,
                     selectedTemplateKey === '6_JARS' && (isDark ? { backgroundColor: themeColors.surface } : styles.tabToggleBtnActive),
                   ]}
+                >
+                  <Text
+                    style={[
+                      styles.tabToggleText,
+                      isDark && { color: themeColors.textSecondary },
+                      selectedTemplateKey === '6_JARS' && (isDark ? { color: themeColors.accentGreen, fontWeight: '700' } : styles.tabToggleTextActive),
+                    ]}
+                  >
+                    Quy tắc 6 Hũ
+                  </Text>
+                </Pressable>
+              </View>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+              {/* Nhập thu nhập dự kiến */}
+              <Text style={[styles.inputLabel, isDark && { color: themeColors.textSecondary }]}>Thu nhập dự kiến tháng {currentMonth} (VNĐ)</Text>
+              <View style={[styles.inputBox, isDark && { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.cardBorder }]}>
+                <TextInput
+                  style={[styles.textInput, isDark && { color: themeColors.textPrimary }]}
+                  placeholder="15.000.000"
+                  placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                  keyboardType="numeric"
+                  value={templateIncome}
+                  onChangeText={(val) => {
+                    const num = Number(val.replace(/\D/g, ''));
+                    setTemplateIncome(num ? new Intl.NumberFormat('vi-VN').format(num) : '');
+                  }}
+                />
+                <Text style={[styles.inputSuffix, isDark && { color: themeColors.textSecondary }]}>đ</Text>
+              </View>
+
+              {/* Danh sách danh mục được tự động phân bổ hạn mức */}
+              <Text style={[styles.inputLabel, isDark && { color: themeColors.textSecondary }, { marginTop: 14 }]}>
+                Hạn mức tự động tính cho từng danh mục:
+              </Text>
+              <View style={[styles.allocList, isDark && { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.cardBorder }]}>
+                {categoryAllocations.map((alloc, idx) => (
+                  <View key={idx} style={[styles.allocRow, isDark && { borderBottomColor: themeColors.divider }]}>
+                    <View style={styles.allocLeft}>
+                      <Text style={[styles.allocName, isDark && { color: themeColors.textPrimary }]}>{alloc.name}</Text>
+                      <Text style={[styles.allocGroup, isDark && { color: themeColors.textMuted }]}>({alloc.group})</Text>
+                    </View>
+                    <View style={styles.allocRight}>
+                      <Text style={[styles.allocAmount, isDark && { color: themeColors.accentGreen }]}>{formatCurrency(alloc.amount)}</Text>
+                      <Text style={[styles.allocPercent, isDark && { color: themeColors.textMuted }]}>{alloc.percent}%</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+
+              <Pressable
+                onPress={handleApplyTemplateAllocations}
+                disabled={isApplyingTemplate}
+                style={({ pressed }) => [
+                  styles.applyTemplateBtn,
+                  isDark && { backgroundColor: '#059669' },
+                  pressed && styles.pressed,
+                ]}
+              >
+                {isApplyingTemplate ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.applyTemplateBtnText}>Tạo hạn mức các danh mục ngay</Text>
+                )}
+              </Pressable>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── MODAL: CHỌN THÁNG LỌC NGÂN SÁCH (DẠNG THẢ XUỐNG / BOTTOM SHEET DROPDOWN) ── */}
+      <Modal
+        visible={isMonthPickerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsMonthPickerVisible(false)}
+      >
+        <View style={[styles.modalOverlay, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setIsMonthPickerVisible(false)} />
+          <View
+            style={[
+              styles.dropdownSheet,
+              isDark && {
+                backgroundColor: themeColors.surface,
+                borderColor: themeColors.cardBorder,
+                borderWidth: 1,
+              },
+            ]}
+          >
+            {/* Thanh kéo nhỏ phong cách Bottom Sheet */}
+            <View style={styles.dropdownHandleWrap}>
+              <View
+                style={[
+                  styles.dropdownHandle,
+                  isDark && { backgroundColor: themeColors.cardBorder },
+                ]}
+              />
+            </View>
+
+            {/* Header Dropdown */}
+            <View
+              style={[
+                styles.dropdownHeader,
+                isDark && { borderBottomColor: themeColors.divider },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View
+                  style={[
+                    styles.dropdownIconCircle,
+                    isDark
+                      ? { backgroundColor: 'rgba(5, 150, 105, 0.2)' }
+                      : { backgroundColor: '#ECFDF5' },
+                  ]}
+                >
+                  <FinanceIcon
+                    name="calendar"
+                    size={18}
+                    color={isDark ? themeColors.accentGreen : '#047857'}
+                  />
+                </View>
+                <View>
+                  <Text
+                    style={[
+                      styles.dropdownTitle,
+                      isDark && { color: themeColors.textPrimary },
+                    ]}
+                  >
+                    Kỳ ngân sách
+                  </Text>
+                  <Text
+                    style={[
+                      styles.dropdownSubTitle,
+                      isDark && { color: themeColors.textMuted },
+                    ]}
+                  >
+                    Chọn tháng cần quản lý chi tiêu
+                  </Text>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={() => setIsMonthPickerVisible(false)}
+                hitSlop={10}
+                style={[
+                  styles.dropdownCloseBtn,
+                  isDark && { backgroundColor: themeColors.surfaceSubtle },
+                ]}
+              >
+                <FinanceIcon
+                  name="close"
+                  size={18}
+                  color={isDark ? themeColors.textSecondary : '#64748B'}
+                />
+              </Pressable>
+            </View>
+
+            {/* Danh sách các tháng cuộn thả xuống thanh lịch */}
+            <ScrollView
+              showsVerticalScrollIndicator={true}
+              style={styles.dropdownListScroll}
+              contentContainerStyle={{ paddingVertical: 6 }}
+            >
+              {availableMonthsList.map((item) => {
+                const isSelected = selectedMonth === item.month && selectedYear === item.year;
+                return (
+                  <Pressable
+                    key={`${item.year}-${item.month}`}
+                    onPress={() => {
+                      setSelectedMonth(item.month);
+                      setSelectedYear(item.year);
+                      setIsMonthPickerVisible(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.dropdownItemRow,
+                      isDark && { borderBottomColor: themeColors.divider },
+                      isSelected && (isDark ? styles.dropdownItemRowActiveDark : styles.dropdownItemRowActive),
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View
+                        style={[
+                          styles.dropdownItemIconBox,
+                          isDark
+                            ? { backgroundColor: themeColors.surfaceSubtle }
+                            : { backgroundColor: '#F8FAFC' },
+                          isSelected && (isDark
+                            ? { backgroundColor: 'rgba(52, 211, 153, 0.25)' }
+                            : { backgroundColor: '#D1FAE5' }),
+                        ]}
+                      >
+                        <FinanceIcon
+                          name="calendar"
+                          size={16}
+                          color={
+                            isSelected
+                              ? (isDark ? themeColors.accentGreen : '#047857')
+                              : (isDark ? themeColors.textSecondary : '#64748B')
+                          }
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.dropdownItemLabel,
+                          isDark && { color: themeColors.textPrimary },
+                          isSelected && (isDark
+                            ? { color: themeColors.accentGreen, fontWeight: '800' }
+                            : { color: '#047857', fontWeight: '800' }),
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </View>
+
+                    {isSelected && (
+                      <View
+                        style={[
+                          styles.dropdownCheckBadge,
+                          isDark
+                            ? { backgroundColor: 'rgba(52, 211, 153, 0.2)' }
+                            : { backgroundColor: '#ECFDF5' },
+                        ]}
+                      >
+                        <FinanceIcon
+                          name="check"
+                          size={14}
+                          color={isDark ? themeColors.accentGreen : '#047857'}
+                        />
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  header: {
+    backgroundColor: '#FFFFFF',
+    paddingBottom: 14,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    height: 44,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  circleBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  circleBackBtnPlaceholder: {
+    width: 8,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  circleAddBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#047857',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  centerContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    color: '#64748B',
+  },
+
+  /* ── BANNER HERO ── */
+  heroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0E964E',
+    borderRadius: 22,
+    paddingVertical: 11,
+    paddingLeft: 20,
+    paddingRight: 10,
+    minHeight: 120,
+    marginBottom: 20,
+    shadowColor: '#0E964E',
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 4,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  heroCardBgImage: {
+    borderRadius: 22,
+    resizeMode: 'cover',
+  },
+  heroLeftCol: {
+    flex: 1,
+    zIndex: 2,
+    paddingRight: 10,
+    justifyContent: 'center',
+  },
+  heroSubTitle: {
+    fontSize: 13,
+    color: '#D1FAE5',
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  heroAmount: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    marginBottom: 10,
+    letterSpacing: 0.5,
+  },
+  progressBarBg: {
+    height: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    borderRadius: 5,
+    overflow: 'hidden',
+    marginBottom: 10,
+    width: '100%',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: 5,
+  },
+  heroStatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  heroStatText: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.95)',
+  },
+  heroStatBold: {
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  heroIllustrationWrap: {
+    width: 124,
+    height: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -6,
+    zIndex: 1,
+  },
+  heroIllustrationImg: {
+    width: 124,
+    height: 120,
+  },
+
+  /* ── 4 NÚT TIỆN ÍCH ── */
+  actionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
+  actionBtn: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 12,
+    marginHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  actionIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  actionLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#334155',
+    textAlign: 'center',
+  },
+
+  /* ── TIÊU ĐỀ SECTION ── */
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  seeAllWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#059669',
+  },
+
+  /* ── DANH SÁCH DANH MỤC ── */
+  categoryCardList: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  categoryItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  catIconSquare: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  catInfoCol: {
+    flex: 1,
+    marginRight: 10,
+  },
+  catTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  catNameText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  catAmountText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748B',
+    marginBottom: 6,
+  },
+  catTrackBg: {
+    height: 6,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  catTrackFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  catRightCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  percentBadge: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  percentBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  /* ── MODALS ── */
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 20,
+    maxHeight: '92%',
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+  },
+  modalSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  modalSheetTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+    marginBottom: 8,
+    marginTop: 10,
+  },
+  categoryPillRow: {
+    flexDirection: 'row',
+    marginBottom: 10,
+  },
+  categoryPill: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+    marginRight: 8,
+  },
+  categoryPillSelected: {
+    backgroundColor: '#047857',
+  },
+  categoryPillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  categoryPillTextSelected: {
+    color: '#FFFFFF',
+  },
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    height: 48,
+    marginBottom: 6,
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  inputSuffix: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748B',
+    marginLeft: 6,
+  },
+  submitBtn: {
+    backgroundColor: '#047857',
+    borderRadius: 16,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  submitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  /* ── MODAL CHI TIẾT ── */
+  modalDetailContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20,
+    marginHorizontal: 20,
+    marginBottom: 'auto',
+    marginTop: 'auto',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  detailIconBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  detailTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  detailSub: {
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  detailBodyBox: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    gap: 10,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  detailLabel: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  detailValBold: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  detailFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
+  detailBtnItem: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  deleteActionBtn: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  deleteActionText: {
+    color: '#EF4444',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  editActionBtn: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  editActionText: {
+    color: '#047857',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  closeActionBtn: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  closeActionText: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+
+  /* ── TEMPLATE MODAL ── */
+  tabToggleRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 16,
+  },
+  tabToggleBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 10,
+  },
+  tabToggleBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  tabToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  tabToggleTextActive: {
+    color: '#047857',
+    fontWeight: '700',
+  },
+  allocList: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 16,
+  },
+  allocRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  allocLeft: {
+    flex: 1,
+  },
+  allocName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  allocGroup: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  allocRight: {
+    alignItems: 'flex-end',
+  },
+  allocAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  allocPercent: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  applyTemplateBtn: {
+    backgroundColor: '#047857',
+    borderRadius: 16,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  applyTemplateBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  monthFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  monthFilterText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#047857',
+  },
+
+  /* ── DROPDOWN MODAL NỔI GIỮA MÀN HÌNH ── */
+  dropdownSheet: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    maxHeight: '72%',
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+  },
+  dropdownHandleWrap: {
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  dropdownHandle: {
+    width: 44,
+    height: 4.5,
+    borderRadius: 3,
+    backgroundColor: '#CBD5E1',
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  dropdownIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  dropdownSubTitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  dropdownCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownListScroll: {
+    maxHeight: 380,
+  },
+  dropdownItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+    borderRadius: 12,
+    marginVertical: 1,
+  },
+  dropdownItemRowActive: {
+    backgroundColor: '#ECFDF5',
+  },
+  dropdownItemRowActiveDark: {
+    backgroundColor: 'rgba(5, 150, 105, 0.18)',
+  },
+  dropdownItemIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownItemLabel: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#1E293B',
+  },
+  dropdownCheckBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});
