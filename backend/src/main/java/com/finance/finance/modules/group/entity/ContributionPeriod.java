@@ -8,12 +8,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -26,9 +20,17 @@ public class ContributionPeriod {
     @Column(nullable = false, length = 160) private String name;
     @Column(columnDefinition = "text") private String description;
     @Column(name = "start_date", nullable = false) private LocalDate startDate;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    @Column(name = "due_date", nullable = false) private LocalDate dueDate;
+    @Enumerated(EnumType.STRING) @Column(name = "allocation_method", nullable = false) private ContributionAllocationMethod allocationMethod;
+    @Enumerated(EnumType.STRING) @Column(nullable = false) private ContributionFrequency frequency;
+    @Column(name = "required_total", nullable = false, precision = 19, scale = 4) private BigDecimal requiredTotal;
+    @Column(name = "fundraising_target", precision = 19, scale = 4) private BigDecimal fundraisingTarget;
+    @Enumerated(EnumType.STRING) @Column(nullable = false) private ContributionPeriodStatus status;
+    @Column(name = "recurrence_key") private String recurrenceKey;
+    @Column(name = "created_by_user_id", nullable = false) private UUID createdByUserId;
+    @CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) private LocalDateTime createdAt;
+    @UpdateTimestamp @Column(name = "updated_at", nullable = false) private LocalDateTime updatedAt;
+    @Column(name = "closed_at") private LocalDateTime closedAt;
+    @Column(name = "cancelled_at") private LocalDateTime cancelledAt;
+    @Version @Column(nullable = false) @Builder.Default private Long version = 0L;
 }
