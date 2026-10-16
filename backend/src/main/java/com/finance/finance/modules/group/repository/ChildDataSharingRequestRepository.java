@@ -35,12 +35,6 @@ public interface ChildDataSharingRequestRepository extends JpaRepository<ChildDa
     
     /**
      * Tìm yêu cầu APPROVED còn hiệu lực giữa parent và child wallet
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
      */
     @Query("SELECT r FROM ChildDataSharingRequest r " +
            "WHERE r.childWalletId = :walletId " +
@@ -80,9 +74,51 @@ public interface ChildDataSharingRequestRepository extends JpaRepository<ChildDa
            "ORDER BY r.respondedAt DESC " +
            "LIMIT 1")
     Optional<DataSharingLevel> findActiveSharingLevel(
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+            @Param("walletId") UUID walletId,
+            @Param("parentUserId") UUID parentUserId,
+            @Param("now") LocalDateTime now
+    );
+    
+    /**
+     * Tìm tất cả yêu cầu đã hết hạn nhưng chưa được đánh dấu
+     */
+    @Query("SELECT r FROM ChildDataSharingRequest r " +
+           "WHERE r.status = 'APPROVED' " +
+           "AND r.expiresAt IS NOT NULL " +
+           "AND r.expiresAt <= :now")
+    List<ChildDataSharingRequest> findExpiredRequests(@Param("now") LocalDateTime now);
+    
+    /**
+     * Tìm yêu cầu PENDING hiện tại giữa parent và child
+     * (để tránh tạo nhiều yêu cầu trùng lặp)
+     */
+    @Query("SELECT r FROM ChildDataSharingRequest r " +
+           "WHERE r.childWalletId = :walletId " +
+           "AND r.requestedByUserId = :parentUserId " +
+           "AND r.status = 'PENDING' " +
+           "ORDER BY r.requestedAt DESC")
+    Optional<ChildDataSharingRequest> findPendingRequest(
+            @Param("walletId") UUID walletId,
+            @Param("parentUserId") UUID parentUserId
+    );
+    
+    /**
+     * Đếm số yêu cầu PENDING của một con
+     */
+    @Query("SELECT COUNT(r) FROM ChildDataSharingRequest r " +
+           "WHERE r.childUserId = :childUserId " +
+           "AND r.status = 'PENDING'")
+    long countPendingByChildUser(@Param("childUserId") UUID childUserId);
+    
+    /**
+     * Thu hồi tất cả quyền truy cập còn hiệu lực của một child wallet
+     */
+    @Query("SELECT r FROM ChildDataSharingRequest r " +
+           "WHERE r.childWalletId = :walletId " +
+           "AND r.status = 'APPROVED' " +
+           "AND (r.expiresAt IS NULL OR r.expiresAt > :now)")
+    List<ChildDataSharingRequest> findActiveRequestsByWallet(
+            @Param("walletId") UUID walletId,
+            @Param("now") LocalDateTime now
+    );
 }

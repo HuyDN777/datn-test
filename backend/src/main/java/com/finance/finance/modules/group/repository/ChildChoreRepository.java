@@ -9,12 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -27,9 +21,18 @@ public interface ChildChoreRepository extends JpaRepository<ChildChore, UUID> {
     Page<ChildChore> findByWalletIdOrderByCreatedAtDesc(@Param("walletId") UUID walletId, Pageable pageable);
     
     @Query("SELECT cc FROM ChildChore cc " +
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+           "WHERE cc.walletId = :walletId " +
+           "AND cc.status = :status " +
+           "ORDER BY cc.createdAt DESC")
+    Page<ChildChore> findByWalletIdAndStatus(@Param("walletId") UUID walletId,
+                                               @Param("status") ChoreStatus status,
+                                               Pageable pageable);
+    
+    @Query("SELECT COUNT(cc) FROM ChildChore cc " +
+           "WHERE cc.walletId = :walletId AND cc.status = 'APPROVED'")
+    long countApprovedByWalletId(@Param("walletId") UUID walletId);
+    
+    @Query("SELECT SUM(cc.rewardAmount) FROM ChildChore cc " +
+           "WHERE cc.walletId = :walletId AND cc.status = 'APPROVED'")
+    BigDecimal sumRewardsByWalletId(@Param("walletId") UUID walletId);
 }
