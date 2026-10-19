@@ -116,12 +116,6 @@ public class ContributionPeriodService {
         return periodRepository.findFirstByGroupIdAndStatus(groupId, ContributionPeriodStatus.ACTIVE)
                 .map(this::build).orElse(null);
     }
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     @Transactional(readOnly = true)
     public Page<ContributionPeriodResponse> list(UUID groupId, Pageable pageable, UUID userId) {
@@ -248,9 +242,153 @@ public class ContributionPeriodService {
         if (snapshot.isEmpty()) return;
         period.setStatus(ContributionPeriodStatus.CLOSED);
         period.setClosedAt(LocalDateTime.now());
+        periodRepository.saveAndFlush(period);
+        BigDecimal total = snapshot.stream().map(MemberContributionObligation::getRequiredAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        var next = periodRepository.save(ContributionPeriod.builder().groupId(groupId)
+                .name(period.getName()).description(period.getDescription()).startDate(start).dueDate(due)
+                .allocationMethod(period.getAllocationMethod()).frequency(period.getFrequency())
+                .requiredTotal(total).fundraisingTarget(period.getFundraisingTarget())
+                .status(ContributionPeriodStatus.ACTIVE).recurrenceKey(anchorId + ":" + sequence)
+                .createdByUserId(period.getCreatedByUserId()).build());
+        snapshot.forEach(row -> row.setPeriodId(next.getId()));
+        obligationRepository.saveAll(snapshot);
+        notifyPeriod(period, snapshot, "closed", "Kỳ đóng quỹ đã kết thúc");
+        notifyPeriod(next, snapshot, "opened", "Kỳ đóng quỹ mới");
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    static LocalDate shift(LocalDate date, ContributionFrequency frequency, long sequence) {
+        return switch (frequency) {
+            case ONCE -> date;
+            case WEEKLY -> date.plusWeeks(sequence);
+            case MONTHLY -> date.plusMonths(sequence);
+            case QUARTERLY -> date.plusMonths(sequence * 3);
+        };
+    }
+
+    private Map<UUID, BigDecimal> allocate(ContributionAllocationMethod method,
+            CreateContributionPeriodRequest request,
+            Map<UUID, CreateContributionPeriodRequest.MemberObligation> members) {
+        List<UUID> liable = members.values().stream().filter(m -> !m.isExempt())
+                .map(CreateContributionPeriodRequest.MemberObligation::getUserId).sorted().toList();
+        Map<UUID, BigDecimal> result = new LinkedHashMap<>();
+        members.keySet().forEach(id -> result.put(id, BigDecimal.ZERO));
+        if (method == ContributionAllocationMethod.VOLUNTARY) return result;
+        if (liable.isEmpty()) throw new IllegalArgumentException("Kỳ bắt buộc cần ít nhất một thành viên có nghĩa vụ");
+
+        if (method == ContributionAllocationMethod.EXACT) {
+            members.values().stream().filter(m -> !m.isExempt())
+                    .forEach(m -> result.put(m.getUserId(), wholeDong(m.getAmount())));
+            return result;
+        }
+        BigDecimal total = request.getFundraisingTarget();
+        if (total == null || total.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Chia đều hoặc theo tỷ lệ cần tổng số tiền mục tiêu");
+        }
+        long totalDong = wholeDong(total).longValueExact();
+        if (method == ContributionAllocationMethod.EQUAL) {
+            long base = totalDong / liable.size();
+            long remainder = totalDong % liable.size();
+            for (int i = 0; i < liable.size(); i++) {
+                result.put(liable.get(i), BigDecimal.valueOf(base + (i < remainder ? 1 : 0)));
+            }
+            return result;
+        }
+        BigDecimal percentageTotal = members.values().stream().filter(m -> !m.isExempt())
+                .map(m -> m.getPercentage() == null ? BigDecimal.ZERO : m.getPercentage())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (percentageTotal.compareTo(new BigDecimal("100")) != 0) {
+            throw new IllegalArgumentException("Tổng tỷ lệ đóng quỹ phải bằng 100%");
+        }
+        record Fraction(UUID id, long floor, BigDecimal remainder) {}
+        List<Fraction> fractions = new ArrayList<>();
+        long assigned = 0;
+        for (UUID id : liable) {
+            BigDecimal raw = BigDecimal.valueOf(totalDong)
+                    .multiply(Optional.ofNullable(members.get(id).getPercentage()).orElse(BigDecimal.ZERO))
+                    .divide(new BigDecimal("100"), 8, RoundingMode.DOWN);
+            long floor = raw.setScale(0, RoundingMode.DOWN).longValueExact();
+            assigned += floor;
+            fractions.add(new Fraction(id, floor, raw.subtract(BigDecimal.valueOf(floor))));
+        }
+        fractions.sort(Comparator.comparing(Fraction::remainder).reversed().thenComparing(Fraction::id));
+        long extra = totalDong - assigned;
+        for (int i = 0; i < fractions.size(); i++) {
+            Fraction f = fractions.get(i);
+            result.put(f.id(), BigDecimal.valueOf(f.floor() + (i < extra ? 1 : 0)));
+        }
+        return result;
+    }
+
+    private ContributionPeriodResponse build(ContributionPeriod period) {
+        var obligations = obligationRepository.findByPeriodIdOrderByCreatedAtAsc(period.getId());
+        var confirmedAmounts = new HashMap<UUID, BigDecimal>();
+        var pendingAmounts = new HashMap<UUID, BigDecimal>();
+        for (Object[] totals : contributionRepository.totalsForPeriod(period.getId())) {
+            var amounts = totals[1] == ContributionStatus.CONFIRMED ? confirmedAmounts : pendingAmounts;
+            amounts.put((UUID) totals[0], (BigDecimal) totals[2]);
+        }
+        BigDecimal confirmedTotal = confirmedAmounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal pendingTotal = pendingAmounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        var names = userRepository.findAllById(obligations.stream().map(MemberContributionObligation::getUserId).toList())
+                .stream().collect(java.util.stream.Collectors.toMap(user -> user.getId(), user -> user));
+        BigDecimal completed = BigDecimal.ZERO, outstandingTotal = BigDecimal.ZERO, excessTotal = BigDecimal.ZERO;
+        long completedMembers = 0;
+        List<ContributionPeriodResponse.MemberProgress> memberRows = new ArrayList<>();
+        for (var obligation : obligations) {
+            BigDecimal confirmed = confirmedAmounts.getOrDefault(obligation.getUserId(), BigDecimal.ZERO);
+            BigDecimal pending = pendingAmounts.getOrDefault(obligation.getUserId(), BigDecimal.ZERO);
+            BigDecimal outstanding = obligation.isExempt() ? BigDecimal.ZERO
+                    : obligation.getRequiredAmount().subtract(confirmed).max(BigDecimal.ZERO);
+            BigDecimal excess = confirmed.subtract(obligation.getRequiredAmount()).max(BigDecimal.ZERO);
+            completed = completed.add(confirmed.min(obligation.getRequiredAmount()));
+            outstandingTotal = outstandingTotal.add(outstanding);
+            excessTotal = excessTotal.add(excess);
+            String status = obligation.isExempt() ? "EXEMPT" : confirmed.signum() == 0 ? "UNPAID"
+                    : excess.signum() > 0 ? "OVERPAID" : outstanding.signum() == 0 ? "PAID" : "PARTIAL";
+            if (obligation.isExempt() || outstanding.signum() == 0) completedMembers++;
+            var user = names.get(obligation.getUserId());
+            String fullName = user == null ? "Thành viên"
+                    : Optional.ofNullable(user.getFullName()).orElse(Optional.ofNullable(user.getUsername()).orElse("Thành viên"));
+            memberRows.add(ContributionPeriodResponse.MemberProgress.builder().userId(obligation.getUserId())
+                    .fullName(fullName).avatarUrl(user == null ? null : user.getAvatarUrl())
+                    .requiredAmount(obligation.getRequiredAmount()).confirmedAmount(confirmed)
+                    .pendingAmount(pending).outstandingAmount(outstanding).excessAmount(excess)
+                    .exempt(obligation.isExempt()).overdue(!obligation.isExempt() && outstanding.signum() > 0
+                            && LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).isAfter(period.getDueDate())).status(status).build());
+        }
+        BigDecimal progress = period.getRequiredTotal().signum() == 0 ? BigDecimal.ZERO
+                : completed.multiply(new BigDecimal("100")).divide(period.getRequiredTotal(), 2, RoundingMode.HALF_UP);
+        BigDecimal targetProgress = period.getFundraisingTarget() == null || period.getFundraisingTarget().signum() <= 0 ? null
+                : confirmedTotal.multiply(new BigDecimal("100")).divide(period.getFundraisingTarget(), 2, RoundingMode.HALF_UP);
+        return ContributionPeriodResponse.builder().id(period.getId()).groupId(period.getGroupId())
+                .name(period.getName()).description(period.getDescription()).startDate(period.getStartDate())
+                .dueDate(period.getDueDate()).allocationMethod(period.getAllocationMethod().name())
+                .frequency(period.getFrequency().name()).status(period.getStatus().name())
+                .requiredTotal(period.getRequiredTotal()).fundraisingTarget(period.getFundraisingTarget())
+                .confirmedAmount(confirmedTotal).completedObligationAmount(completed).pendingAmount(pendingTotal)
+                .outstandingAmount(outstandingTotal).excessAmount(excessTotal).obligationProgressPercent(progress)
+                .fundraisingProgressPercent(targetProgress)
+                .completedMembers(completedMembers).incompleteMembers(obligations.size() - completedMembers)
+                .members(memberRows).build();
+    }
+
+    private BigDecimal wholeDong(BigDecimal amount) {
+        if (amount == null || amount.signum() < 0 || amount.stripTrailingZeros().scale() > 0) {
+            throw new IllegalArgumentException("Số tiền VND phải là số nguyên không âm");
+        }
+        return amount.setScale(0, RoundingMode.UNNECESSARY);
+    }
+
+    private void requireMember(UUID groupId, UUID userId) {
+        if (!memberRepository.existsByGroupIdAndUserId(groupId, userId)) throw new SecurityException("Bạn không thuộc nhóm");
+    }
+
+    private void requireManager(UUID groupId, UUID userId) {
+        var member = memberRepository.findByGroupIdAndUserId(groupId, userId)
+                .orElseThrow(() -> new SecurityException("Bạn không thuộc nhóm"));
+        if (member.getRole() != MemberRole.OWNER && member.getRole() != MemberRole.ADMIN) {
+            throw new SecurityException("Chỉ trưởng nhóm hoặc quản trị viên được quản lý kỳ đóng quỹ");
+        }
     }
 }

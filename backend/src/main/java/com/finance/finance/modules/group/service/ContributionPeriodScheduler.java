@@ -11,12 +11,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 @Component
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 @RequiredArgsConstructor
 @Slf4j
 public class ContributionPeriodScheduler {
@@ -31,9 +25,20 @@ public class ContributionPeriodScheduler {
             try {
                 service.rollOver(period.getGroupId(), period.getId(), today);
             } catch (RuntimeException exception) {
+                log.warn("Could not advance contribution period {}", period.getId(), exception);
+            }
+        }
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @Scheduled(cron = "0 0 8 * * *", zone = ZONE)
+    public void remindMembers() {
+        LocalDate today = LocalDate.now(ZoneId.of(ZONE));
+        for (var period : periods.findByStatusAndDueDateLessThanEqual(ContributionPeriodStatus.ACTIVE, today.plusDays(3))) {
+            try {
+                service.sendReminders(period.getGroupId(), period.getId(), today, false);
+            } catch (RuntimeException exception) {
+                log.warn("Could not send reminders for contribution period {}", period.getId(), exception);
+            }
+        }
     }
 }
