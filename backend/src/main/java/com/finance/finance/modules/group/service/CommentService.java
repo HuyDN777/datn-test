@@ -56,12 +56,6 @@ public class CommentService {
                 .build();
 
         comment = commentRepository.save(comment);
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
         // Notify other group members
         try {
@@ -124,9 +118,78 @@ public class CommentService {
     }
 
     @Transactional
+    public CommentResponse updateComment(UUID groupId, UUID commentId, UpdateCommentRequest request, UUID currentUserId) {
+        TransactionComment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Comment not found"));
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        if (!comment.getGroupId().equals(groupId)) {
+            throw new ResourceNotFoundException("Comment does not belong to this group");
+        }
+
+        if (!comment.getUserId().equals(currentUserId)) {
+            throw new ResourceNotFoundException("You can only update your own comments");
+        }
+
+        comment.setContent(request.getContent());
+        comment.setUpdatedAt(LocalDateTime.now());
+
+        comment = commentRepository.save(comment);
+        return buildCommentResponse(comment);
+    }
+
+    @Transactional
+    public void deleteComment(UUID groupId, UUID commentId, UUID currentUserId) {
+        TransactionComment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Comment not found"));
+
+        if (!comment.getGroupId().equals(groupId)) {
+            throw new ResourceNotFoundException("Comment does not belong to this group");
+        }
+
+        if (!comment.getUserId().equals(currentUserId)) {
+            throw new ResourceNotFoundException("You can only delete your own comments");
+        }
+
+        // Delete all replies first
+        List<TransactionComment> replies = commentRepository.findByParentCommentIdOrderByCreatedAtAsc(commentId);
+        commentRepository.deleteAll(replies);
+
+        // Delete the comment
+        commentRepository.delete(comment);
+    }
+
+    private CommentResponse buildCommentResponse(TransactionComment comment) {
+        // Get reply count
+        long replyCount = commentRepository.countByParentCommentId(comment.getId());
+
+        // Get user info
+        CommentResponse.UserSummary userSummary = null;
+        if (comment.getUserId() != null) {
+            userSummary = userRepository.findById(comment.getUserId())
+                    .map(u -> {
+                        String name = (u.getFullName() != null && !u.getFullName().isBlank()) ? u.getFullName() : u.getUsername();
+                        return CommentResponse.UserSummary.builder()
+                                .id(u.getId())
+                                .fullName(name)
+                                .displayName(name)
+                                .avatarKey(u.getAvatarUrl())
+                                .build();
+                    })
+                    .orElse(null);
+        }
+
+        return CommentResponse.builder()
+                .id(comment.getId())
+                .groupId(comment.getGroupId())
+                .commentableType(comment.getCommentableType())
+                .commentableId(comment.getCommentableId())
+                .userId(comment.getUserId())
+                .content(comment.getContent())
+                .parentCommentId(comment.getParentCommentId())
+                .replyCount((int) replyCount)
+                .user(userSummary)
+                .createdAt(comment.getCreatedAt())
+                .updatedAt(comment.getUpdatedAt())
+                .build();
     }
 }
