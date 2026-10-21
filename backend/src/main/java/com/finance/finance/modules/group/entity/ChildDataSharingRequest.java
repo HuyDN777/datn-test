@@ -33,12 +33,6 @@ public class ChildDataSharingRequest {
      * ID của ChildWallet được yêu cầu chia sẻ dữ liệu
      */
     @Column(name = "child_wallet_id", nullable = false)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     private UUID childWalletId;
 
     /**
@@ -77,9 +71,48 @@ public class ChildDataSharingRequest {
     /**
      * Lý do yêu cầu (từ bố mẹ)
      */
+    @Column(columnDefinition = "text")
+    private String requestReason;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    /**
+     * Lý do từ chối (từ con)
+     */
+    @Column(name = "rejection_reason", columnDefinition = "text")
+    private String rejectionReason;
+
+    /**
+     * Thời điểm yêu cầu
+     */
+    @CreationTimestamp
+    @Column(name = "requested_at", nullable = false, updatable = false)
+    private LocalDateTime requestedAt;
+
+    /**
+     * Thời điểm con phản hồi (approve/reject)
+     */
+    @Column(name = "responded_at")
+    private LocalDateTime respondedAt;
+
+    /**
+     * Thời điểm hết hạn đồng ý (nếu approved)
+     * Thường là 3 tháng sau khi approve
+     */
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
+    /**
+     * Thời điểm con thu hồi quyền truy cập
+     */
+    @Column(name = "revoked_at")
+    private LocalDateTime revokedAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    /**
+     * Ghi chú nội bộ
+     */
+    @Column(columnDefinition = "text")
+    private String notes;
 }
