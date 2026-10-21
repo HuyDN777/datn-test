@@ -294,12 +294,6 @@ public class ChildManagementService {
 
         if (isMoneyRequest) {
             if ("GROUP_FUND".equalsIgnoreCase(fundSource)) {
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                 GroupFund fund = groupFundRepository.findByGroupIdForUpdate(groupId)
                         .orElseThrow(() -> new IllegalStateException("Nhóm chưa có quỹ chung"));
                 if (fund.getBalance().compareTo(spendRequest.getAmount()) < 0) {
@@ -617,5 +611,379 @@ public class ChildManagementService {
         return chores.map(this::buildChoreResponse);
     }
 
+    @Transactional
+    public ChoreResponse completeChore(UUID groupId, UUID walletId, UUID choreId, CompleteChoreRequest request, UUID currentUserId) {
+        ChildChore chore = choreRepository.findById(choreId)
+                .orElseThrow(() -> new ResourceNotFoundException("Chore not found"));
 
-// [WIP] Can ra soat lai phan xu ly du lieu
+        if (!chore.getWalletId().equals(walletId)) {
+            throw new ResourceNotFoundException("Chore does not belong to this wallet");
+        }
+
+        if (chore.getStatus() != ChoreStatus.ASSIGNED 
+                && chore.getStatus() != ChoreStatus.IN_PROGRESS 
+                && chore.getStatus() != ChoreStatus.REJECTED) {
+            throw new IllegalStateException("Chore cannot be completed in current status");
+        }
+
+        chore.setStatus(ChoreStatus.SUBMITTED);
+        chore.setCompletedAt(LocalDateTime.now());
+        chore.setProofImageKey(request.getProofImageKey());
+        chore.setUpdatedAt(LocalDateTime.now());
+
+        chore = choreRepository.save(chore);
+
+        try {
+            ChildWallet wallet = walletRepository.findById(walletId).orElse(null);
+            String groupName = groupRepository.findById(groupId).map(com.finance.finance.modules.group.entity.Group::getName).orElse("nhóm");
+            String childName = (wallet != null && wallet.getChildName() != null) ? wallet.getChildName() : "Bé";
+            List<GroupMember> members = groupMemberRepository.findByGroupId(groupId);
+            for (GroupMember member : members) {
+                if (wallet == null || wallet.getUserId() == null || !member.getUserId().equals(wallet.getUserId())) {
+                    notificationService.createNotification(
+                            member.getUserId(),
+                            NotificationType.CHILD_CHORE_COMPLETED,
+                            NotificationPriority.HIGH,
+                            childName + " đã hoàn thành nhiệm vụ!",
+                            childName + " vừa gửi xác nhận hoàn thành nhiệm vụ: " + chore.getTitle() + " trong nhóm " + groupName + ". Hãy kiểm tra và duyệt thưởng nhé!",
+                            "/groups?groupId=" + groupId + "&tab=CHILD_WALLETS&walletId=" + walletId + "&modal=CHORES",
+                            "Duyệt nhiệm vụ"
+                    );
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to send chore completed notification: {}", e.getMessage());
+        }
+
+        return buildChoreResponse(chore);
+    }
+
+    @Transactional
+    public ChoreResponse approveChore(UUID groupId, UUID walletId, UUID choreId, ApproveChoreRequest request, UUID currentUserId) {
+        // Validate user is member of group
+        validateMember(groupId, currentUserId);
+
+        ChildChore chore = choreRepository.findById(choreId)
+                .orElseThrow(() -> new ResourceNotFoundException("Chore not found"));
+
+        if (!chore.getWalletId().equals(walletId)) {
+            throw new ResourceNotFoundException("Chore does not belong to this wallet");
+        }
+
+        if (chore.getStatus() != ChoreStatus.SUBMITTED && chore.getStatus() != ChoreStatus.ASSIGNED) {
+            throw new IllegalStateException("Chore must be submitted or assigned before approval");
+        }
+
+        // Get wallet and add reward
+        ChildWallet wallet = walletRepository.findById(walletId)
+                .orElseThrow(() -> new ResourceNotFoundException("Child wallet not found"));
+
+        String source = request.getSource() != null ? request.getSource() : "PERSONAL_ACCOUNT";
+        String choreTitle = chore.getTitle();
+        BigDecimal reward = chore.getRewardAmount();
+
+        // Trừ tiền nguồn thanh toán phần thưởng và ghi nhận lịch sử thu chi
+        if ("GROUP_FUND".equalsIgnoreCase(source)) {
+            GroupFund fund = groupFundRepository.findByGroupIdForUpdate(groupId)
+                    .orElseThrow(() -> new IllegalStateException("Nhóm chưa có quỹ chung"));
+            if (fund.getBalance().compareTo(reward) < 0) {
+                throw new IllegalArgumentException("Số dư quỹ nhóm không đủ để thưởng cho bé");
+            }
+            fund.setBalance(fund.getBalance().subtract(reward));
+            groupFundRepository.save(fund);
+
+            UUID familyCategory = categoryRepository.findByCode("FAMILY")
+                    .map(Category::getId)
+                    .orElseGet(() -> categoryRepository.findByUserIdOrSystemAndKind(currentUserId, com.finance.finance.common.enums.CategoryKind.EXPENSE)
+                            .stream().findFirst().map(Category::getId).orElse(null));
+
+            GroupExpense expense = GroupExpense.builder()
+                    .groupId(groupId)
+                    .description("Thưởng nhiệm vụ cho bé (" + wallet.getChildName() + "): " + choreTitle)
+                    .amount(reward)
+                    .currency("VND")
+                    .paidByUserId(currentUserId)
+                    .createdByUserId(currentUserId)
+                    .paymentSource("GROUP_FUND")
+                    .financialPurpose(com.finance.finance.common.enums.GroupExpensePurpose.FUND_EXPENSE)
+                    .categoryId(familyCategory)
+                    .splitMethod(SplitMethod.EQUAL)
+                    .expenseDate(LocalDateTime.now().toLocalDate())
+                    .build();
+            groupExpenseRepository.save(expense);
+        } else if (request.getSourceAccountId() != null) {
+            Account account = accountRepository.findByIdAndUserId(request.getSourceAccountId(), currentUserId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ví nguồn"));
+            if (account.getBalance().compareTo(reward) < 0) {
+                throw new IllegalStateException("Số dư ví nguồn không đủ để thưởng cho bé");
+            }
+            account.setBalance(account.getBalance().subtract(reward));
+            accountRepository.save(account);
+
+            UUID familyCategory = categoryRepository.findByCode("FAMILY")
+                    .map(Category::getId)
+                    .orElseGet(() -> categoryRepository.findByUserIdOrSystemAndKind(currentUserId, com.finance.finance.common.enums.CategoryKind.EXPENSE)
+                            .stream().findFirst().map(Category::getId).orElse(null));
+
+            Transaction parentTx = Transaction.builder()
+                    .userId(currentUserId)
+                    .accountId(account.getId())
+                    .categoryId(familyCategory)
+                    .type(TransactionType.EXPENSE)
+                    .amount(reward)
+                    .currencyCode(account.getCurrencyCode())
+                    .exchangeRate(BigDecimal.ONE)
+                    .baseAmount(reward)
+                    .occurredAt(java.time.Instant.now())
+                    .occurredDate(java.time.LocalDate.now())
+                    .descriptionRaw("Thưởng việc nhà cho bé (" + wallet.getChildName() + "): " + choreTitle)
+                    .source(TransactionSource.MANUAL)
+                    .build();
+            transactionRepository.save(parentTx);
+            budgetAlerts.evaluate(parentTx.getUserId(),parentTx.getCategoryId());
+        }
+
+        wallet.setBalance(wallet.getBalance().add(reward));
+        wallet.setUpdatedAt(LocalDateTime.now());
+        walletRepository.save(wallet);
+
+        // Update chore
+        chore.setStatus(ChoreStatus.APPROVED);
+        chore.setApprovedByUserId(currentUserId);
+        chore.setApprovedAt(LocalDateTime.now());
+        chore.setUpdatedAt(LocalDateTime.now());
+
+        chore = choreRepository.save(chore);
+
+        // Ghi lại lịch sử nhận tiền thưởng nhiệm vụ vào ví bé (THU NHẬP [INCOME_CHORE])
+        UUID rewardCategory = categoryRepository.findByCode("FAMILY")
+                .map(Category::getId)
+                .orElseGet(() -> categoryRepository.findByUserIdOrSystemAndKind(currentUserId, com.finance.finance.common.enums.CategoryKind.EXPENSE)
+                        .stream().findFirst().map(Category::getId).orElse(null));
+
+        ChildSpendRequest choreRewardRecord = ChildSpendRequest.builder()
+                .walletId(walletId)
+                .amount(reward)
+                .categoryId(rewardCategory)
+                .description("[INCOME_CHORE] Thưởng làm nhiệm vụ: " + chore.getTitle())
+                .status(SpendRequestStatus.APPROVED)
+                .respondedByUserId(currentUserId)
+                .respondedAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+        spendRequestRepository.save(choreRewardRecord);
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.CHILD_CHORE_APPROVED)
+                    .actorId(currentUserId)
+                    .subjectUserId(wallet.getUserId())
+                    .groupId(groupId)
+                    .resourceType("CHILD_CHORE")
+                    .resourceId(chore.getId())
+                    .relatedResourceId(walletId)
+                    .newValues(java.util.Map.of("rewardAmount", reward, "status", "APPROVED"))
+                    .build());
+        }
+
+        if (wallet.getUserId() != null) {
+            try {
+                notificationService.createNotification(
+                        wallet.getUserId(),
+                        NotificationType.CHILD_MONEY_RECEIVED,
+                        NotificationPriority.HIGH,
+                        "Nhiệm vụ đã được duyệt! 🎉",
+                        "Nhiệm vụ " + chore.getTitle() + " đã được duyệt! Bạn được thưởng " + String.format("%,d", reward.longValue()) + "đ vào ví.",
+                        "/groups?groupId=" + groupId + "&tab=CHILD_WALLETS&walletId=" + walletId + "&modal=CHORES",
+                        "Xem ví của em"
+                );
+            } catch (Exception e) {
+                log.warn("Failed to notify child on approved chore: {}", e.getMessage());
+            }
+        }
+
+        return buildChoreResponse(chore);
+    }
+
+    @Transactional
+    public ChoreResponse rejectChore(UUID groupId, UUID walletId, UUID choreId, RejectChoreRequest request, UUID currentUserId) {
+        // Mọi thành viên trong gia đình đều có thể xét duyệt nhiệm vụ
+        validateMember(groupId, currentUserId);
+
+        ChildChore chore = choreRepository.findById(choreId)
+                .orElseThrow(() -> new ResourceNotFoundException("Chore not found"));
+
+        if (!chore.getWalletId().equals(walletId)) {
+            throw new ResourceNotFoundException("Chore does not belong to this wallet");
+        }
+
+        if (chore.getStatus() != ChoreStatus.SUBMITTED && chore.getStatus() != ChoreStatus.ASSIGNED && chore.getStatus() != ChoreStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Chore cannot be rejected/failed in current status");
+        }
+
+        // Nếu canRetry = false thì đánh dấu nhiệm vụ là FAILED (Không hoàn thành), ngược lại REJECTED (Cần làm lại)
+        boolean isFailed = Boolean.FALSE.equals(request.getCanRetry());
+        chore.setStatus(isFailed ? ChoreStatus.FAILED : ChoreStatus.REJECTED);
+        chore.setRejectionReason(request.getReason());
+        chore.setRejectedAt(LocalDateTime.now());
+        chore.setApprovedByUserId(currentUserId);
+        chore.setApprovedAt(LocalDateTime.now());
+        chore.setUpdatedAt(LocalDateTime.now());
+
+        chore = choreRepository.save(chore);
+
+        ChildWallet wallet = walletRepository.findById(walletId).orElse(null);
+        if (wallet != null && wallet.getUserId() != null) {
+            try {
+                String reason = request.getReason() != null && !request.getReason().isBlank() ? " Lý do: " + request.getReason() : "";
+                String title = isFailed ? "Nhiệm vụ không thành công" : "Nhiệm vụ cần làm lại";
+                String message = isFailed 
+                        ? "Nhiệm vụ " + chore.getTitle() + " của bạn được đánh dấu không hoàn thành." + reason
+                        : "Nhiệm vụ " + chore.getTitle() + " của bạn cần làm lại." + reason;
+                notificationService.createNotification(
+                        wallet.getUserId(),
+                        NotificationType.CHILD_REQUEST_RESPONDED,
+                        NotificationPriority.NORMAL,
+                        title,
+                        message,
+                        "/groups?groupId=" + groupId + "&tab=CHILD_WALLETS&walletId=" + walletId + "&modal=CHORES",
+                        "Xem nhiệm vụ"
+                );
+            } catch (Exception e) {
+                log.warn("Failed to notify child on rejected chore: {}", e.getMessage());
+            }
+        }
+
+        return buildChoreResponse(chore);
+    }
+
+    @Transactional
+    public void deleteChore(UUID groupId, UUID walletId, UUID choreId, UUID currentUserId) {
+        // Mọi thành viên trong gia đình đều có thể quản lý nhiệm vụ
+        validateMember(groupId, currentUserId);
+
+        ChildChore chore = choreRepository.findById(choreId)
+                .orElseThrow(() -> new ResourceNotFoundException("Chore not found"));
+
+        if (!chore.getWalletId().equals(walletId)) {
+            throw new ResourceNotFoundException("Chore does not belong to this wallet");
+        }
+
+        choreRepository.delete(chore);
+    }
+
+    // ============ Helper Methods ============
+
+    private void validateMember(UUID groupId, UUID userId) {
+        if (!groupMemberRepository.existsByGroup_IdAndUser_Id(groupId, userId)) {
+            throw new ResourceNotFoundException("User is not a member of this group");
+        }
+    }
+
+    private void validateAdminOrOwner(UUID groupId, UUID userId) {
+        if (!groupMemberRepository.existsByGroup_IdAndUser_IdAndRoleIn(
+                groupId, userId, java.util.Arrays.asList(MemberRole.OWNER, MemberRole.ADMIN))) {
+            throw new ResourceNotFoundException("Only admins and owners can perform this action");
+        }
+    }
+
+    private com.finance.finance.modules.ocr.entity.Receipt resolveSpendReceipt(CreateSpendRequestRequest request, UUID userId) {
+        if (request.getReceiptId() == null && (request.getImageKey() == null || request.getImageKey().isBlank())) {
+            return null;
+        }
+        return childSpendReceiptAccess.resolveForLink(request.getReceiptId(), request.getImageKey(), userId);
+    }
+
+    private void markSpendReceiptProcessed(com.finance.finance.modules.ocr.entity.Receipt receipt) {
+        if (receipt != null) {
+            receipt.setIsProcessed(true);
+            receiptRepository.save(receipt);
+        }
+    }
+
+    private SpendRequestResponse buildSpendRequestResponse(ChildSpendRequest request, UUID viewerId) {
+        final boolean isIncomeKind = request.getDescription() != null && (
+                request.getDescription().startsWith(MONEY_REQUEST_PREFIX)
+                || request.getDescription().startsWith("[INCOME_DEPOSIT] ")
+                || request.getDescription().startsWith("[INCOME_GIFT] ")
+                || request.getDescription().startsWith("[INCOME_CHORE] "));
+
+        SpendRequestResponse.CategorySummary category = categoryRepository.findById(request.getCategoryId())
+                .filter(item -> item.getDeletedAt() == null)
+                .map(item -> {
+                    String catName = item.getName();
+                    String catIcon = item.getIcon();
+                    String catColor = item.getColor();
+                    // Các khoản bố mẹ cấp, nạp ví, thưởng cho bé luôn thuộc ngữ cảnh "Gia đình" thay vì "Lương"
+                    if (isIncomeKind && ("Lương".equalsIgnoreCase(catName) || "SALARY_SYS".equalsIgnoreCase(item.getCode()) || "SALARY".equalsIgnoreCase(item.getCode()))) {
+                        catName = "Gia đình & Con cái";
+                        catIcon = "users";
+                        catColor = "#10b981";
+                    }
+                    return SpendRequestResponse.CategorySummary.builder()
+                            .id(item.getId()).name(catName).icon(catIcon).color(catColor).build();
+                })
+                .orElse(null);
+        String respondedByUserName = null;
+        if (request.getRespondedByUserId() != null) {
+            respondedByUserName = userRepository.findById(request.getRespondedByUserId())
+                    .map(u -> u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getUsername())
+                    .orElse("Bố/Mẹ");
+        }
+
+        String signedImageKey = request.getImageKey() == null ? null : childSpendReceiptAccess.imageUrl(request, viewerId);
+
+        return SpendRequestResponse.builder()
+                .id(request.getId())
+                .walletId(request.getWalletId())
+                .amount(request.getAmount())
+                .categoryId(request.getCategoryId())
+                .description(request.getDescription())
+                .notes(request.getNotes())
+                .imageKey(signedImageKey)
+                .thumbnailKey(signedImageKey == null ? null : childSpendReceiptAccess.imageUrl(request, viewerId, true))
+                .status(request.getStatus().name())
+                .respondedByUserId(request.getRespondedByUserId())
+                .respondedByUserName(respondedByUserName)
+                .respondedAt(request.getRespondedAt())
+                .responseNotes(request.getResponseNotes())
+                .rejectionReason(request.getRejectionReason())
+                .transactionId(request.getTransactionId())
+                .createdAt(request.getCreatedAt())
+                .updatedAt(request.getUpdatedAt())
+                .category(category)
+                .build();
+    }
+
+    private ChoreResponse buildChoreResponse(ChildChore chore) {
+        String approvedByUserName = null;
+        if (chore.getApprovedByUserId() != null) {
+            approvedByUserName = userRepository.findById(chore.getApprovedByUserId())
+                    .map(u -> u.getFullName() != null && !u.getFullName().isBlank() ? u.getFullName() : u.getUsername())
+                    .orElse("Bố/Mẹ");
+        }
+
+        return ChoreResponse.builder()
+                .id(chore.getId())
+                .walletId(chore.getWalletId())
+                .title(chore.getTitle())
+                .description(chore.getDescription())
+                .rewardAmount(chore.getRewardAmount())
+                .frequency(chore.getFrequency().name())
+                .difficulty(chore.getDifficulty() != null ? chore.getDifficulty().name() : null)
+                .dueDate(chore.getDueDate())
+                .estimatedMinutes(chore.getEstimatedMinutes())
+                .icon(chore.getIcon())
+                .status(chore.getStatus().name())
+                .completedAt(chore.getCompletedAt())
+                .proofImageKey(chore.getProofImageKey())
+                .approvedByUserId(chore.getApprovedByUserId())
+                .approvedByUserName(approvedByUserName)
+                .approvedAt(chore.getApprovedAt())
+                .rejectionReason(chore.getRejectionReason())
+                .rejectedAt(chore.getRejectedAt())
+                .createdAt(chore.getCreatedAt())
+                .updatedAt(chore.getUpdatedAt())
+                .build();
+    }
+}
