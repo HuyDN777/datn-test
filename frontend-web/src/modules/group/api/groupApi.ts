@@ -323,12 +323,6 @@ export interface CreateSettlementRequest {
   currency?: string;
   notes?: string;
 }
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 
 export interface CreateChildWalletRequest {
   childName: string;
@@ -676,10 +670,416 @@ export const groupApi = {
   },
 
   // 3. Chi tiêu chung & số dư
+  async getExpenses(groupId: string): Promise<GroupExpenseResponse[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/expenses`);
+      const data = res.data;
+      if (Array.isArray(data)) return data;
+      if (data?.content && Array.isArray(data.content)) return data.content;
+      if (data?.data && Array.isArray(data.data)) return data.data;
+      return [];
+    } catch {
+      return [];
+    }
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  async createExpense(groupId: string, req: CreateExpenseRequest): Promise<GroupExpenseResponse> {
+    const res = await api.post(`/groups/${groupId}/expenses`, req);
+    invalidateQueryCache(['transactions:', 'accounts:', 'budgets:', 'reports:']);
+    return res.data?.data || res.data;
+  },
+
+  async getCategories(): Promise<{ id: string; name: string; kind?: 'INCOME' | 'EXPENSE'; type?: 'INCOME' | 'EXPENSE' }[]> {
+    const res = await api.get('/categories');
+    const data = res.data?.data || res.data;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.categories)) return data.categories;
+    return [];
+  },
+
+  async deleteExpense(groupId: string, expenseId: string): Promise<void> {
+    await api.delete(`/groups/${groupId}/expenses/${expenseId}`);
+    invalidateQueryCache(['transactions:', 'accounts:', 'budgets:', 'reports:']);
+  },
+
+  async updateExpense(groupId: string, expenseId: string, payload: { description: string; notes: string }): Promise<GroupExpenseResponse> {
+    const result = await api.put(`/groups/${groupId}/expenses/${expenseId}`, payload);
+    invalidateQueryCache(['transactions:', 'reports:']);
+    return result.data?.data ?? result.data;
+  },
+
+  async getBalances(groupId: string): Promise<GroupBalanceResponse | null> {
+    try {
+      const res = await api.get(`/groups/${groupId}/balances`);
+      return res.data?.data || res.data || null;
+    } catch {
+      return null;
+    }
+  },
+
+  async getFundMonthlyStatistics(groupId: string, year?: number, month?: number): Promise<GroupMonthlyStatisticsResponse | null> {
+    try {
+      const query = year && month ? `?year=${year}&month=${month}` : '';
+      const res = await api.get(`/groups/${groupId}/fund/monthly-statistics${query}`);
+      return res.data?.data || res.data || null;
+    } catch {
+      return null;
+    }
+  },
+
+  async getFund(groupId: string): Promise<GroupFundResponse | null> {
+    try {
+      const res = await api.get(`/groups/${groupId}/fund`);
+      return res.data?.data || res.data || null;
+    } catch { return null; }
+  },
+
+  async contributeToFund(groupId: string, req: { sourceAccountId: string; periodId?: string; amount: number; contributedAt: string; note?: string }, key: string = crypto.randomUUID()): Promise<GroupFundResponse> {
+    const res = await api.post(`/groups/${groupId}/fund/contributions`, req, { headers: { 'Idempotency-Key': key } });
+    invalidateQueryCache(['transactions:', 'accounts:', 'reports:']);
+    return res.data?.data || res.data;
+  },
+
+  async getFundContributions(groupId: string): Promise<GroupFundContributionResponse[]> {
+    const res = await api.get(`/groups/${groupId}/fund/contributions`);
+    return res.data?.data || res.data || [];
+  },
+
+  async getFinanceConfig(groupId: string): Promise<GroupFinanceConfigResponse> {
+    const res = await api.get(`/groups/${groupId}/finance-config`);
+    return res.data?.data || res.data;
+  },
+
+  async updateFinanceConfig(groupId: string, req: Omit<GroupFinanceConfigResponse, 'groupId' | 'version'>): Promise<GroupFinanceConfigResponse> {
+    const res = await api.put(`/groups/${groupId}/finance-config`, req);
+    return res.data?.data || res.data;
+  },
+
+  async getActiveContributionPeriod(groupId: string): Promise<ContributionPeriodResponse | null> {
+    const res = await api.get(`/groups/${groupId}/contribution-periods/active`, { validateStatus: status => status === 200 || status === 204 });
+    return res.status === 204 ? null : (res.data?.data || res.data);
+  },
+
+  async getContributionPeriods(groupId: string): Promise<ContributionPeriodResponse[]> {
+    const res = await api.get(`/groups/${groupId}/contribution-periods?page=0&size=50`);
+    const data = res.data?.data || res.data;
+    return Array.isArray(data) ? data : data?.content || [];
+  },
+
+  async createContributionPeriod(groupId: string, req: ContributionPeriodInput): Promise<ContributionPeriodResponse> {
+    const res = await api.post(`/groups/${groupId}/contribution-periods`, req, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+    return res.data?.data || res.data;
+  },
+
+  async submitExternalContribution(groupId: string, req: {
+    periodId?: string; sourceType: 'EXTERNAL_TRANSFER' | 'CASH' | 'OTHER'; amount: number; contributedAt: string; note?: string;
+  }, key: string = crypto.randomUUID()): Promise<GroupFundContributionResponse> {
+    const res = await api.post(`/groups/${groupId}/fund/contribution-requests`, req, { headers: { 'Idempotency-Key': key } });
+    return res.data?.data || res.data;
+  },
+
+  async reviewContribution(groupId: string, contributionId: string, decision: 'confirm' | 'reject', reason?: string): Promise<GroupFundContributionResponse> {
+    const res = await api.post(`/groups/${groupId}/fund/contributions/${contributionId}/${decision}`, { reason });
+    return res.data?.data || res.data;
+  },
+
+  async getFundReimbursements(groupId: string): Promise<FundReimbursementResponse[]> {
+    const res = await api.get(`/groups/${groupId}/fund/reimbursements?page=0&size=50`);
+    const data = res.data?.data || res.data;
+    return Array.isArray(data) ? data : data?.content || [];
+  },
+
+  async getComments(groupId: string, commentableType: 'GROUP_EXPENSE' | 'FUND_CONTRIBUTION', commentableId: string): Promise<GroupCommentResponse[]> {
+    const res = await api.get(`/groups/${groupId}/comments`, { params: { commentableType, commentableId, page: 0, size: 50 } });
+    const data = res.data?.data || res.data;
+    return Array.isArray(data) ? data : data?.content || [];
+  },
+
+  async createComment(groupId: string, req: { commentableType: 'GROUP_EXPENSE' | 'FUND_CONTRIBUTION'; commentableId: string; content: string; parentCommentId?: string }): Promise<GroupCommentResponse> {
+    const res = await api.post(`/groups/${groupId}/comments`, req);
+    return res.data?.data || res.data;
+  },
+
+  async updateComment(groupId: string, commentId: string, content: string): Promise<GroupCommentResponse> {
+    const res = await api.put(`/groups/${groupId}/comments/${commentId}`, { content }); return res.data?.data || res.data;
+  },
+  async deleteComment(groupId: string, commentId: string): Promise<void> { await api.delete(`/groups/${groupId}/comments/${commentId}`); },
+
+  // 4. Thanh toán nợ nhóm (Settlements)
+  async getSettlements(groupId: string): Promise<SettlementResponse[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/settlements`);
+      const data = res.data;
+      if (Array.isArray(data)) return data;
+      if (data?.content && Array.isArray(data.content)) return data.content;
+      if (data?.data && Array.isArray(data.data)) return data.data;
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createSettlement(groupId: string, req: CreateSettlementRequest, key: string = crypto.randomUUID()): Promise<SettlementResponse> {
+    const res = await api.post(`/groups/${groupId}/settlements`, {
+      fromUserId: req.fromUserId || getStoredUser()?.id,
+      toUserId: req.payeeId,
+      sourceAccountId: req.sourceAccountId,
+      amount: req.amount,
+      currency: req.currency,
+      notes: req.notes,
+      settlementDate: new Date().toISOString().slice(0, 10),
+    }, { headers: { 'Idempotency-Key': key } });
+    return res.data?.data || res.data;
+  },
+
+  async confirmSettlement(groupId: string, settlementId: string, receivingAccountId: string): Promise<void> {
+    await api.post(`/groups/${groupId}/settlements/${settlementId}/confirm`, { receivingAccountId });
+    invalidateQueryCache(['transactions:', 'accounts:', 'reports:']);
+  },
+
+  // 5. Ví trẻ em trong nhóm gia đình
+  async getChildWallets(groupId: string): Promise<ChildWalletResponse[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/child-wallets`);
+      const data = res.data;
+      if (Array.isArray(data)) return data;
+      if (data?.content && Array.isArray(data.content)) return data.content;
+      if (data?.data && Array.isArray(data.data)) return data.data;
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async getChildWallet(groupId: string, walletId: string): Promise<ChildWalletResponse> {
+    const res = await api.get(`/groups/${groupId}/child-wallets/${walletId}`);
+    return res.data?.data || res.data;
+  },
+
+  async createChildWallet(groupId: string, req: CreateChildWalletRequest): Promise<ChildWalletResponse> {
+    const res = await api.post(`/groups/${groupId}/child-wallets`, req);
+    return res.data?.data || res.data;
+  },
+
+  async updateChildWallet(groupId: string, walletId: string, req: UpdateChildWalletRequest): Promise<ChildWalletResponse> {
+    const res = await api.put(`/groups/${groupId}/child-wallets/${walletId}`, req);
+    return res.data?.data || res.data;
+  },
+
+  async resetChildPassword(groupId: string, walletId: string, newPassword: string): Promise<void> {
+    await api.put(`/groups/${groupId}/child-wallets/${walletId}/reset-password`, { newPassword });
+  },
+
+  async depositChildWallet(
+    groupId: string,
+    walletId: string,
+    amount: number,
+    description?: string,
+    source: string = 'PERSONAL_ACCOUNT',
+    sourceAccountId?: string
+  ): Promise<void> {
+    await api.post(`/groups/${groupId}/child-wallets/${walletId}/deposit`, {
+      amount,
+      description: description || 'Nạp tiền vào ví',
+      source,
+      sourceAccountId,
+    });
+  },
+
+  async deleteChildWallet(groupId: string, walletId: string): Promise<void> {
+    await api.delete(`/groups/${groupId}/child-wallets/${walletId}`);
+  },
+
+  // 6. Tin nhắn nhóm (Chat)
+  async getChatSummary(refresh?: { signal?: AbortSignal }): Promise<ChatSummary[]> {
+    const { data } = await api.get('/groups/chat-summary', { signal: refresh?.signal });
+    return data;
+  },
+
+  async getChatHistory(groupId: string, cursor?: string, signal?: AbortSignal): Promise<ChatHistory> {
+    const { data } = await api.get(`/groups/${groupId}/messages/history`, { params: { size: 50, cursor }, signal });
+    return data;
+  },
+
+  async getChatMessage(groupId: string, id: string, signal: AbortSignal): Promise<GroupMessageResponse | null> {
+    try { return (await api.get(`/groups/${groupId}/messages/${id}`, { signal })).data; }
+    catch (error) { if (isAxiosError(error) && error.response?.status === 404) return null; throw error; }
+  },
+
+  async getMessages(groupId: string): Promise<GroupMessageResponse[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/messages?page=0&size=50`);
+      const data = res.data;
+      if (Array.isArray(data)) return data;
+      if (data?.content && Array.isArray(data.content)) return data.content;
+      if (data?.data && Array.isArray(data.data)) return data.data;
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async sendMessage(
+    groupId: string,
+    content: string,
+    expenseId?: string,
+    attachments?: MessageAttachmentItem[],
+    idempotencyKey: string = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  ): Promise<GroupMessageResponse> {
+    const isImage = attachments && attachments.some(a => a.mimeType?.startsWith('image/'));
+    const messageType = expenseId ? 'EXPENSE_CARD' : (isImage ? 'IMAGE' : 'TEXT');
+    const payload = {
+      content: content || (isImage ? 'Đã gửi một ảnh' : 'Đã gửi tệp đính kèm'),
+      messageType,
+      expenseId,
+      attachments,
+    };
+    const send = async (): Promise<GroupMessageResponse> => {
+      const res = await api.post(`/groups/${groupId}/messages`, payload, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
+      const message = res.data?.data || res.data;
+      if (!message?.id) throw new Error('Phản hồi gửi tin nhắn không đầy đủ');
+      return message;
+    };
+    return send().catch((error: unknown) => {
+      if (!isAxiosError(error) || !error.response || error.response.status >= 500) return send();
+      throw error;
+    });
+  },
+
+  async markMessagesAsRead(groupId: string, messageIds: string[]): Promise<void> {
+    if (!messageIds || messageIds.length === 0) return;
+    try {
+      await api.post(`/groups/${groupId}/messages/mark-read`, { messageIds });
+    } catch {
+      // Ignore background read receipt errors
+    }
+  },
+
+  async reportTyping(groupId: string, typing: boolean): Promise<void> {
+    try {
+      await api.post(`/groups/${groupId}/messages/typing?typing=${typing}`);
+    } catch {
+      // Ignore background typing reports
+    }
+  },
+
+  async getTypingUsers(groupId: string): Promise<string[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/messages/typing`);
+      return res.data?.typingUserIds || [];
+    } catch {
+      return [];
+    }
+  },
+
+  async updateMessage(groupId: string, messageId: string, content: string): Promise<GroupMessageResponse> {
+    const res = await api.put(`/groups/${groupId}/messages/${messageId}`, { content });
+    return res.data?.data || res.data;
+  },
+
+  async recallMessage(groupId: string, messageId: string): Promise<GroupMessageResponse> {
+    const res = await api.post(`/groups/${groupId}/messages/${messageId}/recall`);
+    return res.data?.data || res.data;
+  },
+
+  async reactToMessage(groupId: string, messageId: string, reaction: string): Promise<GroupMessageResponse> {
+    const res = await api.post(`/groups/${groupId}/messages/${messageId}/react?reaction=${encodeURIComponent(reaction)}`);
+    return res.data?.data || res.data;
+  },
+
+  async deleteMessage(groupId: string, messageId: string): Promise<void> {
+    await api.delete(`/groups/${groupId}/messages/${messageId}`);
+  },
+
+  async uploadChildWalletAvatar(groupId: string, file: File): Promise<string> {
+    const response = await postMedia<{ avatarUrl?: string; fileKey?: string; data?: { avatarUrl?: string } }>(
+      `/groups/${groupId}/child-wallets/avatar`, file, 'avatar',
+    );
+    return response?.avatarUrl || response?.fileKey || response?.data?.avatarUrl || '';
+  },
+
+  async uploadMessageAttachment(groupId: string, file: File): Promise<MessageAttachmentItem> {
+    const response = await postMedia<MessageAttachmentItem & { data?: MessageAttachmentItem }>(
+      `/groups/${groupId}/messages/upload`, file, 'attachment',
+    );
+    return response?.data || response;
+  },
+
+  // 7. Yêu cầu chi tiêu của bé (Xin tiền bố mẹ)
+  async getSpendRequests(groupId: string, walletId: string): Promise<SpendRequestItem[]> {
+    try {
+      const res = await api.get(`/groups/${groupId}/child-wallets/${walletId}/spend-requests?size=1000`);
+      const data = res.data;
+      if (Array.isArray(data)) return data;
+      if (data?.content && Array.isArray(data.content)) return data.content;
+      if (data?.data && Array.isArray(data.data)) return data.data;
+      return [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createSpendRequest(groupId: string, walletId: string, payload: CreateChildSpendRequestPayload): Promise<SpendRequestItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/spend-requests`, payload);
+    return res.data?.data || res.data;
+  },
+
+  async createMoneyRequest(groupId: string, walletId: string, amount: number, description: string): Promise<SpendRequestItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/money-requests`, { amount, description });
+    return res.data?.data || res.data;
+  },
+
+  async createChildTransaction(groupId: string, walletId: string, payload: CreateChildSpendRequestPayload): Promise<SpendRequestItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/transactions`, payload);
+    return res.data?.data || res.data;
+  },
+
+  async deleteChildTransaction(groupId: string, walletId: string, transactionId: string): Promise<void> {
+    await api.delete(`/groups/${groupId}/child-wallets/${walletId}/transactions/${transactionId}`);
+  },
+
+  async approveSpendRequest(groupId: string, walletId: string, requestId: string, payload: { source?: string; sourceAccountId?: string; notes?: string } | string, legacyNotes?: string): Promise<SpendRequestItem> {
+    const body = typeof payload === 'string'
+      ? { sourceAccountId: payload, notes: legacyNotes }
+      : payload;
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/spend-requests/${requestId}/approve`, body);
+    return res.data?.data || res.data;
+  },
+
+  async rejectSpendRequest(groupId: string, walletId: string, requestId: string, reason: string): Promise<SpendRequestItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/spend-requests/${requestId}/reject`, { reason });
+    return res.data?.data || res.data;
+  },
+
+  async getChores(groupId: string, walletId: string): Promise<ChildChoreItem[]> {
+    const res = await api.get(`/groups/${groupId}/child-wallets/${walletId}/chores?size=50`);
+    const data = res.data?.data || res.data;
+    return Array.isArray(data) ? data : (data?.content || []);
+  },
+
+  async createChore(groupId: string, walletId: string, req: CreateChoreRequest): Promise<ChildChoreItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/chores`, req);
+    return res.data?.data || res.data;
+  },
+
+  async completeChore(groupId: string, walletId: string, choreId: string, notes?: string): Promise<ChildChoreItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/chores/${choreId}/complete`, { notes: notes || '' });
+    return res.data?.data || res.data;
+  },
+
+  async approveChore(groupId: string, walletId: string, choreId: string, payload?: { feedback?: string; source?: string; sourceAccountId?: string }): Promise<ChildChoreItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/chores/${choreId}/approve`, payload || {});
+    return res.data?.data || res.data;
+  },
+
+  async rejectChore(groupId: string, walletId: string, choreId: string, reason: string, canRetry: boolean = true): Promise<ChildChoreItem> {
+    const res = await api.post(`/groups/${groupId}/child-wallets/${walletId}/chores/${choreId}/reject`, { reason, canRetry });
+    return res.data?.data || res.data;
+  },
+
+  async deleteChore(groupId: string, walletId: string, choreId: string): Promise<void> {
+    await api.delete(`/groups/${groupId}/child-wallets/${walletId}/chores/${choreId}`);
+  },
 };
