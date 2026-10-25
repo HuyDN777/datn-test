@@ -110,12 +110,6 @@ export function FundOperations(props: Props) {
     if (history[id]) {
       setHistory((current) => {
         const next = { ...current };
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
         delete next[id];
         return next;
       });
@@ -237,9 +231,145 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                   />
                 </div>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                {item.beneficiaryUserId === props.userId && isOpen && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/50 px-3 py-2 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                    <span className="text-[11px] font-semibold text-[#004D3B] dark:text-emerald-300">
+                      Ví nhận hoàn trả:
+                    </span>
+                    <select
+                      disabled={busy}
+                      aria-label="Đồng ý nhận hoàn trả vào ví"
+                      value={item.authorizedAccountId ?? ''}
+                      onChange={(event) => {
+                        const id = event.target.value || null;
+                        void submit(() => groupApi.setReimbursementWallet(props.groupId, item.id, id));
+                      }}
+                      className="h-8 flex-1 min-w-[160px] rounded-lg border border-emerald-300 bg-white px-2.5 text-xs text-[#0F172A] dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">Chọn ví nhận hoàn trả</option>
+                      {props.accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {props.canManage && isOpen && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        setPayment(
+                          payment?.id === item.id
+                            ? null
+                            : { id: item.id, amount: String(item.remainingAmount), wallet: Boolean(item.walletAuthorized) }
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#007F53] px-3 text-xs font-bold text-white transition hover:bg-[#006341] disabled:opacity-50"
+                    >
+                      <FinanceIcon name="wallet" size={13} />
+                      <span>Ghi nhận hoàn trả</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => toggleHistory(item.id)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#475569] transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  >
+                    <FinanceIcon name="history" size={13} />
+                    <span>{history[item.id] ? 'Ẩn lịch sử' : 'Lịch sử hoàn trả'}</span>
+                  </button>
+                </div>
+
+                {payment?.id === item.id && (
+                  <div className="mt-3 space-y-2.5 rounded-xl border border-emerald-200 bg-white p-3 dark:border-emerald-900/60 dark:bg-slate-900">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <label className="text-[11px] font-semibold text-[#475569] dark:text-slate-300">
+                        Số tiền hoàn trả (tối đa {money(Math.min(props.balance, item.remainingAmount))})
+                        <input
+                          aria-label="Số tiền hoàn trả"
+                          inputMode="numeric"
+                          value={payment.amount}
+                          onChange={(e) =>
+                            setPayment({ ...payment, amount: e.target.value.replace(/\D/g, '') })
+                          }
+                          className="mt-1 h-9 w-full rounded-xl border border-slate-300 bg-transparent px-3 text-xs font-semibold tabular-nums text-[#0F172A] focus:border-[#007F53] focus:outline-none dark:border-slate-700 dark:text-slate-100"
+                        />
+                      </label>
+                      <label className="text-[11px] font-semibold text-[#475569] dark:text-slate-300">
+                        Phương thức hoàn trả
+                        <select
+                          aria-label="Phương thức hoàn trả"
+                          value={payment.wallet ? 'wallet' : 'external'}
+                          onChange={(e) =>
+                            setPayment({ ...payment, wallet: e.target.value === 'wallet' })
+                          }
+                          className="mt-1 h-9 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs text-[#0F172A] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        >
+                          {item.walletAuthorized && (
+                            <option value="wallet">Chuyển vào ví Finora người nhận</option>
+                          )}
+                          <option value="external">Ghi nhận đã hoàn trả trực tiếp</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPayment(null)}
+                        className="h-8 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void pay(item)}
+                        className="h-8 rounded-lg bg-[#007F53] px-3.5 text-xs font-bold text-white hover:bg-[#006341] disabled:opacity-50"
+                      >
+                        Xác nhận hoàn {payment.amount ? money(Number(payment.amount)) : ''}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {history[item.id] && (
+                  <div className="mt-3 rounded-xl border border-[#E2E8F0] bg-white p-3 dark:border-slate-700 dark:bg-slate-900/80">
+                    <div className="mb-1.5 text-[11px] font-bold text-[#475569] dark:text-slate-300">
+                      Lịch sử các lần hoàn trả
+                    </div>
+                    {history[item.id].length === 0 ? (
+                      <p className="m-0 text-xs text-[#64748B]">Chưa có lần hoàn trả nào.</p>
+                    ) : (
+                      <ul className="m-0 list-none space-y-1.5 p-0 text-xs">
+                        {history[item.id].map((row) => (
+                          <li
+                            key={row.id}
+                            className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-1.5 first:border-t-0 first:pt-0 dark:border-slate-800"
+                          >
+                            <span className="font-semibold tabular-nums text-[#007F53] dark:text-emerald-400">
+                              {money(row.amount)}
+                            </span>
+                            <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                              {row.wallet ? 'Ví Finora' : 'Trực tiếp'} · {formatShortDate(row.paidAt)}
+                              {row.note ? ` · ${row.note}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
