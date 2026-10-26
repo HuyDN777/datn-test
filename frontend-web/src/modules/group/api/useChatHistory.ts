@@ -28,12 +28,6 @@ export function useChatHistory(
     return reconcileHistory(request, view, {
       page: (cursor, signal) => groupApi.getChatHistory(groupId!, cursor, signal),
       message: (id, signal) => groupApi.getChatMessage(groupId!, id, signal),
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     });
   }, (page) => {
     const view = latest.current;
@@ -67,10 +61,42 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     if (!view || view.key !== key) return;
     const e = error as { status?: number; response?: { status?: number } };
     if ([401, 403, 404].includes(e?.status ?? e?.response?.status ?? 0)) {
+      olderRequest.current?.abort();
+      Object.assign(view, { rev: view.rev + 1, cursor: null, lastHead: [], oldest: undefined, count: 0, paged: false });
+      setMessages([]);
+    }
+  });
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+  return async (beforePrepend?: () => void) => {
+    const view = latest.current;
+    if (!view || view.key !== key) return;
+    const cursor = view.cursor;
+    if (!key || !groupId || !cursor || view.paging || view.count >= HISTORY_LIMIT || realtime.isRevoked(groupId)) return;
+    view.paging = true;
+    const revision = view.rev;
+    const epoch = realtime.generation;
+    const controller = new AbortController();
+    olderRequest.current = controller;
+    try {
+      const page = await singleFlight(`${key}:${cursor}`, () => groupApi.getChatHistory(groupId, cursor, controller.signal));
+      if (controller.signal.aborted || latest.current !== view || view.cursor !== cursor
+        || view.rev !== revision || realtime.generation !== epoch || realtime.isRevoked(groupId)) return;
+      view.cursor = page.nextCursor;
+      view.paged = true;
+      if (!page.items.length) return;
+      view.count += page.items.length;
+      view.oldest = [...page.items].sort(compareMessages)[0]?.id;
+      beforePrepend?.();
+      setMessages(current => {
+        const merged = new Map(page.items.map(item => [item.id, item]));
+        current.forEach(item => merged.set(item.id, item));
+        return [...merged.values()].sort(compareMessages).slice(-HISTORY_LIMIT);
+      });
+    } catch {
+      // A transient history error leaves the currently displayed page intact.
+    } finally {
+      if (olderRequest.current === controller) olderRequest.current = undefined;
+      view.paging = false;
+    }
+  };
+}
