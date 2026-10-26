@@ -24,12 +24,6 @@ export function ChildCashFlowScreen({ onNotify, onAddTransaction }: Props) {
         setErrorMsg('Không thể tải lịch sử thu chi của ví.')
         onNotify('Không thể tải lịch sử thu chi của ví')
       })
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
       .finally(() => setLoading(false))
   }, [])
   const moneyEvents = items.filter((item) => (item.description || '').startsWith('[MONEY_REQUEST] ') && item.status === 'APPROVED')
@@ -59,10 +53,37 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
           } else if (isChoreReward) {
             displayTitle = `Thưởng nhiệm vụ: ${item.description.replace('[INCOME_CHORE] ', '')}`;
             subText = 'Khoản thu · Thưởng làm việc nhà';
+          } else if (isGiftIncome) {
+            displayTitle = item.description.replace('[INCOME_GIFT] ', '');
+            subText = 'Khoản thu · Tiền người thân cho / Lì xì';
+          } else if (isMoneyReq) {
+            displayTitle = `Bố/mẹ cấp tiền: ${item.description.replace('[MONEY_REQUEST] ', '')}`;
+            subText = 'Khoản thu · Bố/mẹ đã cấp';
+          }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+          return (
+            <div key={item.id} className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 px-5 py-4 last:border-0">
+              <div className="min-w-0 flex-1">
+                <strong className="block truncate text-[#0F172A] dark:text-slate-100">{displayTitle}</strong>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{subText}</p>
+                {item.imageKey && (
+                  <a href={item.imageKey} target="_blank" rel="noopener noreferrer"
+                    className="mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    {item.thumbnailKey && <LazyMediaImage src={item.thumbnailKey} alt=""
+                      className="mb-1 size-12 rounded object-cover" />}
+                    Xem ảnh hóa đơn
+                  </a>
+                )}
+              </div>
+              <b className={`shrink-0 tabular-nums ${income ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                {income ? '+' : '-'}{money(item.amount)}
+              </b>
+            </div>
+          );
+        })
+      ) : (
+        <p className="p-10 text-center text-sm text-slate-400">Chưa có giao dịch nào.</p>
+      )}
+    </section>
+  </main>
+}
