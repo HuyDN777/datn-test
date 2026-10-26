@@ -2612,12 +2612,6 @@ export function GroupManagementScreen({ onNotify }: GroupManagementScreenProps) 
                                     </div>
                                   </div>
                                   <button
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
                                     type="button"
                                     onClick={() => setPeriodHistory(null)}
                                     className="grid size-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -5407,10 +5401,3316 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
               </div>
             </form>
           </div>
+        </div>
+      )}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+      {isEditGroupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setIsEditGroupModalOpen(false)}><div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}><h3 className="text-base font-bold m-0">Sửa thông tin nhóm</h3><form onSubmit={handleUpdateGroup} className="flex flex-col gap-3 mt-4"><input value={editGroupName} onChange={(e) => setEditGroupName(e.target.value)} required className="h-10 px-3 rounded-xl border text-sm" placeholder="Tên nhóm" /><textarea value={editGroupDesc} onChange={(e) => setEditGroupDesc(e.target.value)} className="p-3 rounded-xl border text-sm" rows={3} placeholder="Mô tả" /><div className="flex justify-end gap-2"><button type="button" onClick={() => setIsEditGroupModalOpen(false)} className="h-9 px-4 rounded-xl border text-xs">Hủy</button><button type="submit" className="h-9 px-5 rounded-xl bg-[#007F53] text-white text-xs font-bold">Lưu</button></div></form></div></div>
+      )}
+
+      {/* Modal 1: Create Group Modal */}
+      {isCreateModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          onClick={() => setIsCreateModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#059669] dark:bg-emerald-950/60 dark:text-emerald-400">
+                  <Users size={20} strokeWidth={2} />
+                </span>
+                <div>
+                  <h3 className="m-0 text-base font-semibold text-[#0F172A] dark:text-slate-100">
+                    Tạo nhóm chi tiêu mới
+                  </h3>
+                  <p className="m-0 mt-0.5 text-xs text-[#64748B] dark:text-slate-400">
+                    Dành cho gia đình, bạn bè đi du lịch, phòng trọ chia hóa đơn...
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                aria-label="Đóng"
+                className="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateGroup} className="flex flex-1 flex-col overflow-hidden">
+              <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                {/* Tên nhóm */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#334155] dark:text-slate-300">
+                    Tên nhóm <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    placeholder="VD: Gia đình Hạnh Phúc, Chuyến đi Đà Lạt..."
+                    className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 text-sm font-medium text-[#0F172A] placeholder:text-[#94A3B8] transition focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
+                    required
+                  />
+                </div>
+
+                {/* Loại nhóm (Dùng đúng bộ icon & màu của sidebar nhóm trên Web) */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#334155] dark:text-slate-300">
+                    Loại nhóm
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'FAMILY' as GroupType, label: 'Gia đình', hint: 'Hỗ trợ ví con cái, việc nhà' },
+                      { value: 'ROOMMATE' as GroupType, label: 'Bạn cùng phòng', hint: 'Chia tiền phòng, điện nước' },
+                      { value: 'TRAVEL' as GroupType, label: 'Du lịch / Dã ngoại', hint: 'Chi phí ăn chơi, di chuyển' },
+                      { value: 'PROJECT' as GroupType, label: 'Dự án / Quỹ chung', hint: 'Quản lý quỹ nhóm, team' },
+                      { value: 'COUPLE' as GroupType, label: 'Cặp đôi', hint: 'Chi tiêu & tích lũy chung' },
+                      { value: 'OTHER' as GroupType, label: 'Khác', hint: 'Nhóm mục đích linh hoạt' },
+                    ].map(({ value, label, hint }) => {
+                      const active = newGroupType === value;
+                      const meta = getGroupTypeLabel(value);
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => setNewGroupType(value)}
+                          className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-[#059669] bg-emerald-50/70 dark:border-emerald-500 dark:bg-emerald-950/40'
+                              : 'border-[#E2E8F0] bg-white hover:border-slate-300 hover:bg-slate-50/70 dark:border-slate-700/80 dark:bg-slate-800/60 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          <span
+                            className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl"
+                            style={{ backgroundColor: meta.bg, color: meta.color }}
+                          >
+                            <FinanceIcon name={meta.icon} size={16} color={meta.color} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`truncate text-xs font-semibold ${
+                                  active
+                                    ? 'text-[#065F46] dark:text-emerald-300'
+                                    : 'text-[#0F172A] dark:text-slate-200'
+                                }`}
+                              >
+                                {label}
+                              </span>
+                              {active && (
+                                <Check size={13} className="shrink-0 text-[#059669] dark:text-emerald-400" />
+                              )}
+                            </div>
+                            <p className="m-0 mt-0.5 truncate text-[11px] text-[#64748B] dark:text-slate-400">
+                              {hint}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mời thành viên */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#334155] dark:text-slate-300">
+                    Mời thành viên <span className="font-normal text-[#94A3B8]">(tùy chọn)</span>
+                  </label>
+                  <div className="relative">
+                    <Search
+                      size={15}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]"
+                    />
+                    <input
+                      type="email"
+                      value={createInviteQuery}
+                      onChange={(e) => setCreateInviteQuery(e.target.value)}
+                      placeholder="Nhập chính xác email người muốn mời..."
+                      className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3.5 text-xs font-medium text-[#0F172A] placeholder:text-[#94A3B8] transition focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {isSearchingCreateInvitees && (
+                    <p className="m-0 mt-1.5 text-[11px] text-[#64748B] dark:text-slate-400">
+                      Đang tìm người dùng...
+                    </p>
+                  )}
+
+                  {createInviteResults.length > 0 && (
+                    <div className="mt-1.5 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-md dark:border-slate-700 dark:bg-slate-800">
+                      {createInviteResults.map((user) => {
+                        const displayName = user.fullName || user.username || user.email;
+                        const initial = (displayName || '?').trim().charAt(0).toUpperCase();
+                        return (
+                          <button
+                            key={user.id}
+                            type="button"
+                            onClick={() => {
+                              setCreateInvitees((items) => [...items, { user, role: 'MEMBER' }]);
+                              setCreateInviteQuery('');
+                              setCreateInviteResults([]);
+                            }}
+                            className="flex w-full items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-emerald-50/80 dark:hover:bg-slate-700/60"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-xs font-semibold text-[#065F46] dark:bg-emerald-900/60 dark:text-emerald-300">
+                                {initial}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-[#0F172A] dark:text-slate-100">
+                                  {displayName}
+                                </div>
+                                <div className="truncate text-[11px] text-[#64748B] dark:text-slate-400">
+                                  {user.email}
+                                </div>
+                              </div>
+                            </div>
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-[#059669] dark:bg-emerald-950/60 dark:text-emerald-400">
+                              <UserPlus size={12} />
+                              Mời
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {createInvitees.length > 0 && (
+                    <div className="mt-2 space-y-1.5">
+                      {createInvitees.map((item) => {
+                        const displayName = item.user.fullName || item.user.email;
+                        const initial = (displayName || '?').trim().charAt(0).toUpperCase();
+                        return (
+                          <div
+                            key={item.user.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3 py-2 dark:border-emerald-800/50 dark:bg-emerald-950/30"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#059669] text-xs font-semibold text-white">
+                                {initial}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold text-[#0F172A] dark:text-slate-100">
+                                  {displayName}
+                                </div>
+                                {item.user.fullName && (
+                                  <div className="truncate text-[11px] text-[#64748B] dark:text-slate-400">
+                                    {item.user.email}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <select
+                                value={item.role}
+                                onChange={(e) =>
+                                  setCreateInvitees((items) =>
+                                    items.map((x) =>
+                                      x.user.id === item.user.id
+                                        ? { ...x, role: e.target.value as 'MEMBER' | 'ADMIN' }
+                                        : x
+                                    )
+                                  )
+                                }
+                                className="h-7 rounded-lg border border-[#CBD5E1] bg-white px-2 text-[11px] font-medium text-[#334155] focus:border-[#059669] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                <option value="MEMBER">Thành viên</option>
+                                <option value="ADMIN">Quản trị viên</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCreateInvitees((items) =>
+                                    items.filter((x) => x.user.id !== item.user.id)
+                                  )
+                                }
+                                aria-label="Xóa khỏi danh sách mời"
+                                className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Mô tả */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#334155] dark:text-slate-300">
+                    Mô tả <span className="font-normal text-[#94A3B8]">(tùy chọn)</span>
+                  </label>
+                  <textarea
+                    value={newGroupDesc}
+                    onChange={(e) => setNewGroupDesc(e.target.value)}
+                    placeholder="Ghi chú ngắn về mục đích sử dụng quỹ nhóm..."
+                    rows={2}
+                    className="w-full resize-none rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs font-medium text-[#0F172A] placeholder:text-[#94A3B8] transition focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC]/80 px-6 py-3.5 dark:border-slate-800 dark:bg-slate-900/80">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(false)}
+                  className="h-9 rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#475569] transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingGroup}
+                  className="h-9 rounded-xl bg-[#059669] px-5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#047857] disabled:opacity-50"
+                >
+                  {isSubmittingGroup ? 'Đang tạo...' : 'Tạo nhóm'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Add Expense Modal */}
+      {isExpenseModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setIsExpenseModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+                  <FinanceIcon name="receipt" size={20} />
+                </span>
+                <div>
+                  <h3 className="m-0 text-base font-bold text-[#0F172A] dark:text-slate-100">
+                    Ghi nhận khoản chi chung
+                  </h3>
+                  <p className="m-0 text-xs text-[#64748B] dark:text-slate-400">
+                    Ghi nhận chi tiêu từ quỹ nhóm hoặc ví cá nhân
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsExpenseModalOpen(false)}
+                className="grid size-8 place-items-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateExpense} className="flex-1 space-y-4 overflow-y-auto p-6">
+              {/* Số tiền */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                  Số tiền chi (VNĐ) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={expenseAmount ? Number(expenseAmount).toLocaleString('vi-VN') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '');
+                      setExpenseAmount(raw);
+                    }}
+                    placeholder="0"
+                    className="h-12 w-full rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] pl-4 pr-10 text-lg font-semibold tabular-nums text-rose-600 focus:border-[#007F53] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-rose-400"
+                    required
+                  />
+                  <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-[#64748B]">
+                    đ
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[50000, 100000, 200000, 500000].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setExpenseAmount(String(preset))}
+                      className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569] transition hover:border-[#007F53] hover:text-[#007F53] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      {preset / 1000}k
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Nội dung chi */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                  Nội dung chi <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8]">
+                    <FinanceIcon name="edit" size={15} />
+                  </span>
+                  <input
+                    type="text"
+                    value={expenseDesc}
+                    onChange={(e) => setExpenseDesc(e.target.value)}
+                    placeholder="VD: Bữa tối BBQ, Mua đồ siêu thị, Tiền điện..."
+                    className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white pl-10 pr-3 text-xs font-medium text-[#0F172A] focus:border-[#007F53] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Nguồn tiền */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                  Nguồn tiền <span className="text-rose-500">*</span>
+                </label>
+                <PaymentSourceDropdown
+                  value={expensePaymentSource}
+                  onChange={setExpensePaymentSource}
+                  showGroupFund={financeConfig?.useSharedFund !== false}
+                  groupFundBalance={groupFund?.balance ?? 0}
+                />
+              </div>
+
+              {/* Chi tiết ví cá nhân & mục đích */}
+              {expensePaymentSource === 'PERSONAL_ACCOUNT' && (
+                <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs dark:border-slate-800 dark:bg-slate-800/50">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                      Chọn ví nguồn <span className="text-rose-500">*</span>
+                    </label>
+                    <AccountDropdown
+                      accounts={personalAccounts.filter((account) => account.currencyCode === selectedGroup?.baseCurrency)}
+                      value={expenseAccountId}
+                      onChange={setExpenseAccountId}
+                      placeholder="Chọn tài khoản ngân hàng / ví nguồn"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                      Mục đích chi
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {([
+                        ['VOLUNTARY_SPEND', 'Tự nguyện chi'],
+                        ...(financeConfig?.allowMemberSplits ? ([['MEMBER_SPLIT', 'Chia tiền thành viên']] as const) : []),
+                        ...(financeConfig?.allowFundReimbursements
+                          ? ([['FUND_REIMBURSEMENT', 'Ứng tiền, quỹ hoàn trả']] as const)
+                          : []),
+                      ] as const).map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setPersonalPurpose(val)}
+                          className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${personalPurpose === val
+                            ? 'border-[#007F53] bg-[#007F53] text-white'
+                            : 'border-[#CBD5E1] bg-white text-[#475569] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                            }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {personalPurpose === 'MEMBER_SPLIT' && financeConfig?.allowMemberSplits && (
+                    <div className="space-y-2.5 border-t border-[#E2E8F0] pt-2.5 dark:border-slate-700">
+                      <label className="block font-bold text-[#334155] dark:text-slate-300">
+                        Phương thức chia
+                        <select
+                          className="mt-1 block h-9 w-full rounded-xl border border-[#CBD5E1] bg-white px-2.5 font-normal dark:border-slate-700 dark:bg-slate-900"
+                          value={splitMethod}
+                          onChange={(event) => setSplitMethod(event.target.value as typeof splitMethod)}
+                        >
+                          {Object.entries(SPLIT_LABELS).map(([id, name]) => (
+                            <option key={id} value={id}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="max-h-36 space-y-1.5 overflow-y-auto">
+                        {members
+                          .filter((member) => !member.childProfile && member.role !== 'CHILD')
+                          .map((member) => (
+                            <div
+                              key={member.userId}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-1.5 dark:bg-slate-900"
+                            >
+                              <label className="inline-flex items-center gap-2 font-medium">
+                                <input
+                                  type="checkbox"
+                                  className="accent-[#007F53]"
+                                  checked={!excludedSplitMembers.includes(member.userId)}
+                                  onChange={(event) =>
+                                    setExcludedSplitMembers((ids) =>
+                                      event.target.checked
+                                        ? ids.filter((id) => id !== member.userId)
+                                        : [...ids, member.userId]
+                                    )
+                                  }
+                                />
+                                {memberName(member.userId)}
+                              </label>
+                              {splitMethod !== 'EQUAL' && !excludedSplitMembers.includes(member.userId) && (
+                                <input
+                                  aria-label={`${SPLIT_LABELS[splitMethod]} của ${memberName(member.userId)}`}
+                                  className="h-8 w-28 rounded-lg border border-[#CBD5E1] px-2 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-800"
+                                  inputMode="decimal"
+                                  value={splitValues[member.userId] ?? ''}
+                                  onChange={(event) =>
+                                    setSplitValues((values) => ({ ...values, [member.userId]: event.target.value }))
+                                  }
+                                />
+                              )}
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Danh mục chi (dropdown có icon) */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                  Danh mục chi <span className="text-rose-500">*</span>
+                </label>
+                <CategoryDropdown
+                  categories={expenseCategories}
+                  value={expenseCategoryId}
+                  onChange={setExpenseCategoryId}
+                  placeholder="Chọn danh mục chi"
+                />
+              </div>
+
+              {/* Ngày chi */}
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-[#334155] dark:text-slate-300">
+                  Ngày chi <span className="text-rose-500">*</span>
+                </label>
+                <DatePicker value={expenseDate} onChange={(newVal) => setExpenseDate(newVal)} />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-[#E2E8F0] pt-4 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsExpenseModalOpen(false)}
+                  className="h-10 rounded-xl border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#475569] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingExpense}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#007F53] px-5 text-xs font-bold text-white transition hover:bg-[#006341] disabled:opacity-50"
+                >
+                  <FinanceIcon name="check" size={14} />
+                  <span>{isSubmittingExpense ? 'Đang lưu...' : 'Lưu khoản chi'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 3: Add Member Modal */}
+      {isMemberModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => {
+            setIsMemberModalOpen(false);
+            setSelectedUser(null);
+            setMemberSearchQuery('');
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0 mb-1">
+              Mời thành viên vào nhóm
+            </h3>
+            <p className="text-xs text-[#64748B] mt-0 mb-4">
+              Người được mời sẽ nhận được thông báo trong hệ thống và chỉ chính thức vào nhóm sau khi họ bấm xác nhận Đồng ý.
+            </p>
+
+            <form onSubmit={handleAddMember} className="flex flex-col gap-4">
+              {/* Selected User Badge */}
+              {selectedUser ? (
+                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="size-10 rounded-full bg-[#007F53] text-white font-bold text-sm grid place-items-center">
+                      {selectedUser.fullName?.charAt(0) || selectedUser.username?.charAt(0) || 'U'}
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                        {selectedUser.fullName || selectedUser.username}
+                      </h4>
+                      <p className="text-[11px] text-[#64748B] m-0">
+                        @{selectedUser.username} • {selectedUser.email}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedUser(null);
+                      setMemberSearchQuery('');
+                    }}
+                    className="text-xs font-semibold text-rose-500 hover:underline px-2 py-1"
+                  >
+                    Thay đổi
+                  </button>
+                </div>
+              ) : (
+                /* Search Input & Dropdown */
+                <div className="relative">
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Nhập chính xác Email người dùng *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={memberSearchQuery}
+                      onChange={(e) => setMemberSearchQuery(e.target.value)}
+                      placeholder="VD: user@example.com..."
+                      className="w-full h-11 pl-9 pr-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium focus:border-[#007F53] focus:outline-hidden"
+                      autoFocus
+                    />
+                    <div className="absolute left-3 top-3 text-gray-400">
+                      <FinanceIcon name="search" size={16} />
+                    </div>
+                    {isSearchingUsers && (
+                      <div className="absolute right-3 top-3 text-[11px] text-gray-400">
+                        Đang tìm...
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 mt-1.5 mb-0">
+                    ℹ️ Để bảo mật thông tin cá nhân, hệ thống chỉ tìm kiếm khi bạn nhập đầy đủ định dạng email.
+                  </p>
+
+                  {/* Autocomplete Dropdown List */}
+                  {isValidEmail(memberSearchQuery) && !selectedUser && (
+                    <div className="mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl divide-y divide-gray-100 dark:divide-slate-800">
+                      {isSearchingUsers ? (
+                        <div className="p-3 text-center text-xs text-gray-400">
+                          Đang kiểm tra tài khoản email...
+                        </div>
+                      ) : searchResults.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-gray-400">
+                          Không tìm thấy người dùng với email này hoặc người dùng đã có trong nhóm.
+                        </div>
+                      ) : (
+                        searchResults.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedUser(u);
+                              setSearchResults([]);
+                            }}
+                            className="w-full p-2.5 flex items-center gap-3 hover:bg-emerald-50/60 dark:hover:bg-slate-800/80 text-left transition cursor-pointer"
+                          >
+                            <div className="size-9 rounded-full bg-emerald-100 dark:bg-slate-800 text-[#007F53] dark:text-emerald-400 font-bold text-xs grid place-items-center shrink-0">
+                              {u.fullName?.charAt(0) || u.username?.charAt(0) || 'U'}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-bold text-[#0F172A] dark:text-slate-100 truncate m-0">
+                                {u.fullName || u.username}
+                              </p>
+                              <p className="text-[11px] text-[#64748B] truncate m-0">
+                                {u.email}
+                              </p>
+                            </div>
+                            <span className="text-[11px] font-semibold text-[#007F53] shrink-0">
+                              Chọn người này
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Role Selection */}
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Vai trò trong nhóm
+                </label>
+                <select
+                  value={memberRole}
+                  onChange={(e) => setMemberRole(e.target.value as 'MEMBER' | 'ADMIN')}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                >
+                  <option value="MEMBER">Thành viên (MEMBER)</option>
+                  <option value="ADMIN">Quản trị viên (ADMIN)</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMemberModalOpen(false);
+                    setSelectedUser(null);
+                    setMemberSearchQuery('');
+                  }}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingMember || !selectedUser}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isSubmittingMember ? 'Đang gửi...' : 'Gửi lời mời'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Settle Up Modal */}
+      {isSettleModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setIsSettleModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Tạo lượt bù trừ
+            </h3>
+            <p className="text-xs text-[#64748B] mt-1 mb-4">
+              Chọn ví cá nhân dùng để chuyển tiền. Người nhận sẽ chọn ví nhận và xác nhận sau.
+            </p>
+
+            <form onSubmit={handleSettleUp} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Người nhận tiền *
+                </label>
+                <select
+                  value={settlePayeeId}
+                  onChange={(e) => setSettlePayeeId(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                >
+                  <option value="">-- Chọn thành viên nhận tiền --</option>
+                  {members.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.user?.fullName || m.nickname || m.userId}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Ví nguồn và số tiền bù trừ (VNĐ) *
+                </label>
+                <select aria-label="Ví nguồn thanh toán" value={settleSourceAccountId} onChange={(e) => setSettleSourceAccountId(e.target.value)} required className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium mb-2"><option value="">-- Chọn ví trả tiền --</option>{personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={settleAmount ? Number(settleAmount).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/\D/g, '');
+                    setSettleAmount(raw);
+                  }}
+                  placeholder="VD: 250.000"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsSettleModalOpen(false)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingSettle}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition"
+                >
+                  {isSubmittingSettle ? 'Đang gửi...' : 'Tạo yêu cầu bù trừ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 5: Edit Member Role Modal */}
+      {editingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setEditingMember(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Chỉnh sửa vai trò thành viên
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              Cập nhật quyền hạn cho <strong>{editingMember.user?.fullName || editingMember.nickname || 'thành viên'}</strong>
+            </p>
+
+            <form onSubmit={handleUpdateMemberRole} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Vai trò mới
+                </label>
+                <select
+                  value={editMemberRole}
+                  onChange={(e) => setEditMemberRole(e.target.value as 'MEMBER' | 'ADMIN')}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                >
+                  <option value="MEMBER">Thành viên (MEMBER) - Ghi nhận chi tiêu và thanh toán</option>
+                  <option value="ADMIN">Quản trị viên (ADMIN) - Quản lý thành viên và chi phí</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingMember(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingEditMember}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50"
+                >
+                  {isSubmittingEditMember ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 6: Create Child Wallet Modal */}
+      {isChildWalletModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setIsChildWalletModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xl">👶</span>
+              <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                Tạo ví trẻ em
+              </h3>
+            </div>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mb-3">
+              Quản lý tiền tiêu vặt và giáo dục tài chính sớm cho con.
+            </p>
+
+            {/* Mode Selector */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-gray-100 dark:bg-slate-800 mb-4">
+              <button
+                type="button"
+                onClick={() => setChildWalletMode('MODE_2')}
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition ${childWalletMode === 'MODE_2'
+                  ? 'bg-white dark:bg-slate-700 text-[#007F53] dark:text-emerald-300 shadow-2xs'
+                  : 'text-gray-500 hover:text-gray-800 dark:text-slate-400'
+                  }`}
+              >
+                Tạo tài khoản đăng nhập cho bé
+              </button>
+              <button
+                type="button"
+                onClick={() => setChildWalletMode('MODE_1')}
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition ${childWalletMode === 'MODE_1'
+                  ? 'bg-white dark:bg-slate-700 text-[#007F53] dark:text-emerald-300 shadow-2xs'
+                  : 'text-gray-500 hover:text-gray-800 dark:text-slate-400'
+                  }`}
+              >
+                Ví bố mẹ tự theo dõi
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateChildWallet} className="flex flex-col gap-3.5">
+              {/* Chọn Avatar cho bé - Thiết kế tinh gọn (1 hàng) */}
+              <div className="p-3 rounded-2xl bg-gray-50/80 dark:bg-slate-800/60 border border-gray-200/80 dark:border-slate-700/80">
+                <div className="flex items-center gap-3">
+                  {/* Avatar Preview */}
+                  <div className="relative size-12 rounded-full overflow-hidden border-2 border-emerald-500 shadow-xs shrink-0 flex items-center justify-center bg-gray-100">
+                    <img
+                      src={getKidAvatarSrc(childWalletAvatarKey)}
+                      alt="Avatar"
+                      className="size-full object-cover"
+                    />
+                    {isUploadingCreateAvatar && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <div className="size-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2 mẫu nhanh + nút tải ảnh trên cùng 1 hàng */}
+                  <div className="flex-1 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setChildWalletAvatarKey('kid_boy')}
+                      className={`flex-1 h-9 px-2 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-bold ${childWalletAvatarKey === 'kid_boy'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50'
+                        }`}
+                    >
+                      <img src="/kid_avatar_boy.png" alt="Bé trai" className="size-5 rounded-full object-cover" />
+                      <span>Bé trai</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setChildWalletAvatarKey('kid_girl')}
+                      className={`flex-1 h-9 px-2 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-bold ${childWalletAvatarKey === 'kid_girl'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50'
+                        }`}
+                    >
+                      <img src="/kid_avatar_girl.png" alt="Bé gái" className="size-5 rounded-full object-cover" />
+                      <span>Bé gái</span>
+                    </button>
+
+                    <label className="h-9 px-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 text-gray-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0" title="Tải ảnh từ máy">
+                      <FinanceIcon name="camera" size={13} className="text-emerald-600" />
+                      <span>{isUploadingCreateAvatar ? '...' : 'Tải ảnh'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingCreateAvatar}
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleUploadChildAvatar(f, false);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Tên của bé *
+                </label>
+                <input
+                  type="text"
+                  value={childWalletName}
+                  onChange={(e) => setChildWalletName(e.target.value)}
+                  placeholder="VD: Bé Bo, Gia Hân, Minh Triết..."
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                />
+              </div>
+
+              {/* Mode 2: Username & Password for Child */}
+              {childWalletMode === 'MODE_2' && (
+                <div className="p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 flex flex-col gap-2.5">
+                  <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-300">
+                    🔑 Tài khoản đăng nhập của bé (Kids Mode)
+                  </span>
+                  <div>
+                    <label className="text-[11px] font-semibold text-gray-700 dark:text-slate-300 block mb-1">
+                      Tên đăng nhập *
+                    </label>
+                    <input
+                      type="text"
+                      value={childUsername}
+                      onChange={(e) => setChildUsername(e.target.value)}
+                      placeholder="VD: bebo2015, minhtriet"
+                      className="w-full h-9 px-3 rounded-xl border border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-gray-700 dark:text-slate-300 block mb-1">
+                      Mật khẩu của bé * (ít nhất 6 ký tự)
+                    </label>
+                    <input
+                      type="password"
+                      value={childPassword}
+                      onChange={(e) => setChildPassword(e.target.value)}
+                      placeholder="••••••"
+                      className="w-full h-9 px-3 rounded-xl border border-emerald-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Ngày sinh của bé
+                  </label>
+                  <DatePicker
+                    value={childWalletBirth}
+                    onChange={(val) => setChildWalletBirth(val)}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Tiền ban đầu (VNĐ)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={childWalletInitialBalance ? Number(childWalletInitialBalance).toLocaleString('vi-VN') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '');
+                      setChildWalletInitialBalance(raw);
+                    }}
+                    placeholder="VD: 50.000"
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Tiền tiêu vặt định kỳ hàng tuần (VNĐ)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={childWalletAllowance ? Number(childWalletAllowance.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '');
+                      setChildWalletAllowance(raw);
+                    }}
+                    placeholder="VD: 50.000, 100.000..."
+                    className="w-full h-10 px-3 pr-7 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs font-bold text-gray-400">₫</span>
+                </div>
+              </div>
+
+              {/* Nguồn trích tiền tiêu vặt tuần nếu có đặt allowance */}
+              {Number(childWalletAllowance || 0) > 0 && (
+                <div className="p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 flex flex-col gap-2">
+                  <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-300">
+                    💳 Nguồn trích tiền tiêu vặt tự động
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setChildWalletAllowanceSource('PERSONAL_ACCOUNT')}
+                      className={`h-8 rounded-xl border text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer ${childWalletAllowanceSource === 'PERSONAL_ACCOUNT'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-900/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 bg-white dark:bg-slate-800'
+                        }`}
+                    >
+                      <FinanceIcon name="wallet" size={12} />
+                      <span>Ví cá nhân</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChildWalletAllowanceSource('GROUP_FUND')}
+                      className={`h-8 rounded-xl border text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer ${childWalletAllowanceSource === 'GROUP_FUND'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-900/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 bg-white dark:bg-slate-800'
+                        }`}
+                    >
+                      <FinanceIcon name="users" size={12} />
+                      <span>Quỹ chung nhóm</span>
+                    </button>
+                  </div>
+
+                  {childWalletAllowanceSource === 'PERSONAL_ACCOUNT' && (
+                    <select
+                      value={childWalletAllowanceAccountId}
+                      onChange={(e) => setChildWalletAllowanceAccountId(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                    >
+                      <option value="">-- Chọn ví cá nhân trích tiền hàng tuần --</option>
+                      {personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {childWalletAllowanceSource === 'GROUP_FUND' && (
+                    <p className="text-[10px] text-emerald-800 dark:text-emerald-400 m-0">
+                      Tiền tiêu vặt sẽ được trích từ Quỹ chung nhóm (Số dư hiện tại: {(groupFund?.balance || 0).toLocaleString('vi-VN')} đ).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Mode 1: Privacy Toggle */}
+              {childWalletMode === 'MODE_1' && (
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700">
+                  <div>
+                    <span className="text-xs font-semibold text-[#0F172A] dark:text-slate-200 block">
+                      Chia sẻ số dư với nhóm
+                    </span>
+                    <span className="text-[10px] text-[#64748B] dark:text-slate-400 block">
+                      Cho phép mọi thành viên trong nhóm nhìn thấy số dư của bé
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={childShareBalance}
+                    onChange={(e) => setChildShareBalance(e.target.checked)}
+                    className="size-4 accent-[#007F53] rounded cursor-pointer"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsChildWalletModalOpen(false)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingChildWallet || !childWalletName.trim()}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50"
+                >
+                  {isSubmittingChildWallet ? 'Đang tạo...' : 'Tạo ví cho bé'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Child Wallet */}
+      {editingChildWallet && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setEditingChildWallet(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">✏️</span>
+                <div>
+                  <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                    Chỉnh sửa ví trẻ em
+                  </h3>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 m-0">
+                    Cập nhật thông tin và tiền tiêu vặt tuần cho bé {editingChildWallet.childName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingChildWallet(null)}
+                className="size-8 rounded-full hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-400 hover:text-gray-700 dark:hover:text-slate-200 grid place-items-center transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateChildWallet} className="flex flex-col gap-3.5 mt-4">
+              {/* Chọn Avatar cho bé - Thiết kế tinh gọn (1 hàng) */}
+              <div className="p-3 rounded-2xl bg-gray-50/80 dark:bg-slate-800/60 border border-gray-200/80 dark:border-slate-700/80">
+                <div className="flex items-center gap-3">
+                  {/* Avatar Preview */}
+                  <div className="relative size-12 rounded-full overflow-hidden border-2 border-emerald-500 shadow-xs shrink-0 flex items-center justify-center bg-gray-100">
+                    <img
+                      src={getKidAvatarSrc(editChildAvatarKey)}
+                      alt="Avatar"
+                      className="size-full object-cover"
+                    />
+                    {isUploadingEditAvatar && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <div className="size-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2 mẫu nhanh + nút tải ảnh trên cùng 1 hàng */}
+                  <div className="flex-1 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditChildAvatarKey('kid_boy')}
+                      className={`flex-1 h-9 px-2 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-bold ${editChildAvatarKey === 'kid_boy'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50'
+                        }`}
+                    >
+                      <img src="/kid_avatar_boy.png" alt="Bé trai" className="size-5 rounded-full object-cover" />
+                      <span>Bé trai</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditChildAvatarKey('kid_girl')}
+                      className={`flex-1 h-9 px-2 rounded-xl border flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-bold ${editChildAvatarKey === 'kid_girl'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-300 hover:bg-gray-50'
+                        }`}
+                    >
+                      <img src="/kid_avatar_girl.png" alt="Bé gái" className="size-5 rounded-full object-cover" />
+                      <span>Bé gái</span>
+                    </button>
+
+                    <label className="h-9 px-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 text-gray-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shrink-0" title="Tải ảnh từ máy">
+                      <FinanceIcon name="camera" size={13} className="text-emerald-600" />
+                      <span>{isUploadingEditAvatar ? '...' : 'Tải ảnh'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingEditAvatar}
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleUploadChildAvatar(f, true);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Tên của bé *
+                </label>
+                <input
+                  type="text"
+                  value={editChildName}
+                  onChange={(e) => setEditChildName(e.target.value)}
+                  placeholder="VD: Bé Bo, Gia Hân..."
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Ngày sinh của bé
+                </label>
+                <DatePicker
+                  value={editChildBirth}
+                  onChange={(val) => setEditChildBirth(val)}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Tiền tiêu vặt định kỳ hàng tuần (VNĐ)
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={editChildAllowance ? Number(editChildAllowance.replace(/\D/g, '')).toLocaleString('vi-VN') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '');
+                      setEditChildAllowance(raw);
+                    }}
+                    placeholder="VD: 50.000, 100.000..."
+                    className="w-full h-10 px-3 pr-7 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                  <span className="absolute right-3 top-2.5 text-xs font-bold text-gray-400">₫</span>
+                </div>
+              </div>
+
+              {/* Nguồn trích tiền tiêu vặt tuần */}
+              {Number(editChildAllowance || 0) > 0 && (
+                <div className="p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 flex flex-col gap-2">
+                  <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-300">
+                    💳 Nguồn trích tiền tiêu vặt tự động
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditChildAllowanceSource('PERSONAL_ACCOUNT')}
+                      className={`h-8 rounded-xl border text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer ${editChildAllowanceSource === 'PERSONAL_ACCOUNT'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-900/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 bg-white dark:bg-slate-800'
+                        }`}
+                    >
+                      <FinanceIcon name="wallet" size={12} />
+                      <span>Ví cá nhân</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditChildAllowanceSource('GROUP_FUND')}
+                      className={`h-8 rounded-xl border text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer ${editChildAllowanceSource === 'GROUP_FUND'
+                        ? 'border-[#007F53] bg-emerald-100/70 text-[#007F53] dark:bg-emerald-900/60 dark:text-emerald-300'
+                        : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 bg-white dark:bg-slate-800'
+                        }`}
+                    >
+                      <FinanceIcon name="users" size={12} />
+                      <span>Quỹ chung nhóm</span>
+                    </button>
+                  </div>
+
+                  {editChildAllowanceSource === 'PERSONAL_ACCOUNT' && (
+                    <select
+                      value={editChildAllowanceAccountId}
+                      onChange={(e) => setEditChildAllowanceAccountId(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                    >
+                      <option value="">-- Chọn ví cá nhân trích tiền hàng tuần --</option>
+                      {personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {editChildAllowanceSource === 'GROUP_FUND' && (
+                    <p className="text-[10px] text-emerald-800 dark:text-emerald-400 m-0">
+                      Tiền tiêu vặt sẽ được trích từ Quỹ chung nhóm (Số dư hiện tại: {(groupFund?.balance || 0).toLocaleString('vi-VN')} đ).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Thông tin tài khoản con & Đổi mật khẩu (Mode 2) */}
+              {(editingChildWallet.userId || editingChildWallet.childUsername) && (
+                <div className="p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-300 block">
+                      Tài khoản đăng nhập của con
+                    </span>
+                    <span className="text-xs font-bold text-gray-800 dark:text-slate-100 block">
+                      @{editingChildWallet.childUsername || 'Tài khoản liên kết'}
+                    </span>
+                    <span className="text-[10px] text-gray-500 dark:text-slate-400 block mt-0.5">
+                      Bé dùng tài khoản này để đăng nhập vào app Finora
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetPassWallet(editingChildWallet);
+                      setNewChildPassword('');
+                    }}
+                    className="h-8 px-3 rounded-xl border border-emerald-500 bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-50 dark:hover:bg-slate-700 transition flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs"
+                  >
+                    <FinanceIcon name="lock" size={12} />
+                    <span>Đổi mật khẩu</span>
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingChildWallet(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingEditChildWallet || !editChildName.trim()}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50"
+                >
+                  {isSubmittingEditChildWallet ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Đặt lại mật khẩu cho con */}
+      {resetPassWallet && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setResetPassWallet(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                Đổi mật khẩu cho bé
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetPassWallet(null)}
+                className="size-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800 transition"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mb-4">
+              Đặt lại mật khẩu cho bé <strong className="text-emerald-700 dark:text-emerald-400">{resetPassWallet.childName}</strong> (Tài khoản: @{resetPassWallet.childUsername}).
+            </p>
+
+            <form onSubmit={handleResetChildPassword} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Mật khẩu mới của con * (ít nhất 6 ký tự)
+                </label>
+                <input
+                  type="password"
+                  value={newChildPassword}
+                  onChange={(e) => setNewChildPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                  minLength={6}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setResetPassWallet(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingResetPass || !newChildPassword || newChildPassword.length < 6}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingResetPass ? 'Đang cập nhật...' : 'Xác nhận đổi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 7: Deposit Child Wallet Modal */}
+      {depositTargetWallet && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setDepositTargetWallet(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Nạp tiền vào ví của bé {depositTargetWallet.childName}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              Số dư hiện tại của bé: <strong>{(depositTargetWallet.balance || 0).toLocaleString('vi-VN')} đ</strong>
+            </p>
+
+            <form onSubmit={handleDepositChildWallet} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Nguồn tiền nạp *
+                </label>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setDepositSource('PERSONAL_ACCOUNT')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${depositSource === 'PERSONAL_ACCOUNT'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="wallet" size={13} />
+                    <span>Ví cá nhân</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDepositSource('GROUP_FUND')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${depositSource === 'GROUP_FUND'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="users" size={13} />
+                    <span>Quỹ chung nhóm</span>
+                  </button>
+                </div>
+
+                {depositSource === 'PERSONAL_ACCOUNT' && (
+                  <select
+                    value={depositSourceAccountId}
+                    onChange={(e) => setDepositSourceAccountId(e.target.value)}
+                    required
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="">-- Chọn ví cá nhân để trừ tiền --</option>
+                    {personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {depositSource === 'GROUP_FUND' && (
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 m-0 p-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700">
+                    Số dư quỹ nhóm: <strong>{(groupFund?.balance || 0).toLocaleString('vi-VN')} {groupFund?.currency || selectedGroup?.baseCurrency}</strong> (Khoản nạp sẽ được ghi nhận vào lịch sử chi tiêu của nhóm).
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Số tiền nạp (VNĐ) *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={depositAmount ? Number(depositAmount).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/\D/g, '')
+                    setDepositAmount(raw)
+                  }}
+                  placeholder="VD: 50.000, 100.000"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Ghi chú / Lý do nạp
+                </label>
+                <input
+                  type="text"
+                  value={depositNote}
+                  onChange={(e) => setDepositNote(e.target.value)}
+                  placeholder="VD: Thưởng điểm 10 môn Toán, Tiền tiêu vặt tuần..."
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setDepositTargetWallet(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDeposit || !depositAmount}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50"
+                >
+                  {isSubmittingDeposit ? 'Đang nạp...' : 'Xác nhận nạp tiền'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 8: Lightbox Xem ảnh phóng to */}
+      {lightboxImageUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md transition-all cursor-zoom-out"
+          onClick={() => setLightboxImageUrl(null)}
+        >
+          {/* Top Actions: Download & Close */}
+          <div
+            className="fixed top-4 right-4 z-50 flex items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={(e) => handleDownloadFile(e, lightboxImageUrl, 'image.png')}
+              className="h-9 px-3.5 rounded-full bg-white/20 hover:bg-white/35 text-white text-xs font-semibold flex items-center gap-1.5 transition backdrop-blur-sm shadow-lg cursor-pointer"
+              title="Tải ảnh về máy"
+            >
+              <FinanceIcon name="download" size={15} />
+              <span>Tải về</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLightboxImageUrl(null)}
+              className="size-9 rounded-full bg-white/20 hover:bg-white/35 text-white grid place-items-center transition backdrop-blur-sm shadow-lg cursor-pointer"
+              title="Đóng (Esc)"
+            >
+              <FinanceIcon name="close" size={16} />
+            </button>
+          </div>
+
+          <div className="relative max-w-5xl max-h-[90vh] flex flex-col items-center">
+            <img
+              src={lightboxImageUrl}
+              alt="Ảnh phóng to"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl border border-white/10 select-none"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modal 9: Spend Requests & Lịch sử chi tiêu (chỉ mở khi không mở modal Thêm chi tiêu) */}
+      {selectedWalletForRequests && !isSpendRequestModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedWalletForRequests(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800 flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">💰</span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                    Ví của bé {selectedWalletForRequests.childName}
+                  </h3>
+                  <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                    Số dư: <strong>{(selectedWalletForRequests.balance || 0).toLocaleString('vi-VN')} đ</strong>
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestAmount('');
+                    setRequestDescription('');
+                    setSelectedSpendCategory('');
+                    setIsSpendRequestModalOpen(true);
+                  }}
+                  className="h-8 px-3 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                >
+                  <FinanceIcon name="plus" size={13} />
+                  <span>{isChildAccount ? 'Xin tiền' : 'Ghi chi tiêu'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Tabs phân biệt: Yêu cầu xin tiền (chỉ ví có tài khoản bé) VS Lịch sử thu & chi */}
+            <div className="flex gap-2 border-b border-gray-100 dark:border-slate-800 pt-2 pb-2">
+              {(selectedWalletForRequests.userId || selectedWalletForRequests.childUsername) && (
+                <button
+                  type="button"
+                  onClick={() => setRequestsModalTab('REQUESTS')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${requestsModalTab === 'REQUESTS'
+                    ? 'bg-emerald-100 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                    : 'text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
+                    }`}
+                >
+                  Yêu cầu xin tiền ({spendRequests.filter(r => r.description?.startsWith('[MONEY_REQUEST] ') || r.status === 'PENDING').length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRequestsModalTab('SPENDS')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${(!(selectedWalletForRequests.userId || selectedWalletForRequests.childUsername) || requestsModalTab === 'SPENDS')
+                  ? 'bg-emerald-100 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                  : 'text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
+                  }`}
+              >
+                Lịch sử thu & chi ({spendRequests.filter(r => !r.description?.startsWith('[MONEY_REQUEST] ') && r.status !== 'PENDING').length})
+              </button>
+            </div>
+
+            {/* List Spend Requests / Spends */}
+            <div className="flex-1 overflow-y-auto py-3 flex flex-col gap-2.5">
+              {isLoadingSpendRequests ? (
+                <div className="p-8 text-center text-xs text-[#64748B]">Đang tải dữ liệu...</div>
+              ) : (() => {
+                const isParentManagedOnly = !selectedWalletForRequests.userId && !selectedWalletForRequests.childUsername;
+                const isRequestsTab = !isParentManagedOnly && requestsModalTab === 'REQUESTS';
+                const displayedList = spendRequests.filter((req) =>
+                  isRequestsTab
+                    ? req.description?.startsWith('[MONEY_REQUEST] ') || req.status === 'PENDING'
+                    : !req.description?.startsWith('[MONEY_REQUEST] ') && req.status !== 'PENDING'
+                );
+
+                if (displayedList.length === 0) {
+                  return (
+                    <div className="p-8 text-center text-xs text-[#64748B] dark:text-slate-400 rounded-2xl bg-gray-50 dark:bg-[#0B0F19] border border-dashed border-gray-200 dark:border-slate-900">
+                      {isRequestsTab ? 'Chưa có yêu cầu xin tiền nào từ bé.' : 'Chưa có lịch sử thu chi nào của bé.'}
+                    </div>
+                  );
+                }
+
+                return displayedList.map((req) => {
+                  const isDeposit = req.description?.startsWith('[INCOME_DEPOSIT] ');
+                  const isChoreReward = req.description?.startsWith('[INCOME_CHORE] ');
+                  const isGiftIncome = req.description?.startsWith('[INCOME_GIFT] ');
+                  const isIncome = isDeposit || isChoreReward || isGiftIncome;
+
+                  const cleanDesc = req.description
+                    ?.replace(/^\[MONEY_REQUEST\]\s*/, '')
+                    ?.replace(/^\[INCOME_DEPOSIT\]\s*/, '')
+                    ?.replace(/^\[INCOME_CHORE\]\s*/, '')
+                    ?.replace(/^\[INCOME_GIFT\]\s*/, '') || '';
+
+                  // Icon đại diện
+                  const iconKind = isDeposit ? 'wallet' : isChoreReward ? 'plus' : isGiftIncome ? 'gift' : resolveCategoryIconName(undefined, 'EXPENSE', cleanDesc);
+                  const iconBg = isIncome
+                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200/50 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800/40'
+                    : 'bg-rose-50 text-rose-500 border border-rose-200/50 dark:bg-[#1f151c] dark:text-[#ff758f] dark:border-rose-900/40';
+
+                  return (
+                    <div
+                      key={req.id}
+                      className="p-3.5 rounded-2xl bg-[#F8FAFC] dark:bg-[#111827] border border-[#E2E8F0] dark:border-slate-800/80 flex items-center justify-between gap-3 shadow-2xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className={`size-10 rounded-2xl grid place-items-center shrink-0 ${iconBg}`}>
+                          {isChoreReward ? '⭐' : isDeposit ? '💰' : isGiftIncome ? '🎁' : <FinanceIcon name={iconKind} size={18} />}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className={`text-sm font-bold whitespace-nowrap ${isIncome && !isRequestsTab ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#0F172A] dark:text-slate-100'}`}>
+                              {!isRequestsTab && isIncome ? '+' : !isRequestsTab ? '-' : ''}{(req.amount || 0).toLocaleString('vi-VN')} đ
+                            </strong>
+                            {isRequestsTab ? (
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 border ${req.status === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
+                                  : req.status === 'REJECTED'
+                                    ? 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-[#1f151c] dark:text-[#ff758f] dark:border-rose-900/40'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
+                                  }`}
+                              >
+                                {req.status === 'APPROVED' ? 'Đã duyệt' : req.status === 'REJECTED' ? 'Từ chối' : 'Chờ bố mẹ duyệt'}
+                              </span>
+                            ) : (
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 border ${isIncome
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
+                                  : 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-[#1f151c] dark:text-[#ff758f] dark:border-rose-900/40'
+                                  }`}
+                              >
+                                {isDeposit ? 'Nạp tiền vào ví' : isChoreReward ? 'Thưởng nhiệm vụ' : isGiftIncome ? 'Tiền người thân cho' : 'Đã chi tiêu'}
+                              </span>
+                            )}
+                            {/* Chỉ hiển thị người duyệt / người từ chối cho các yêu cầu xin tiền hoặc nạp tiền/thưởng nhiệm vụ được phê duyệt, không hiển thị cho các khoản chi tiêu thông thường của bé */}
+                            {!isDeposit && !isChoreReward && !isGiftIncome && !isRequestsTab ? null : (
+                              <>
+                                {req.status === 'APPROVED' && req.respondedByUserName && (
+                                  <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/40 whitespace-nowrap">
+                                    {isDeposit ? `✓ Nạp bởi: ${req.respondedByUserName}` : isChoreReward ? `✓ Thưởng: ${req.respondedByUserName}` : `✓ Duyệt: ${req.respondedByUserName}`}
+                                  </span>
+                                )}
+                                {req.status === 'REJECTED' && req.respondedByUserName && (
+                                  <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-800/40 whitespace-nowrap">
+                                    ✕ Từ chối: {req.respondedByUserName}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-700 dark:text-slate-300 font-medium m-0 mt-1 truncate">
+                            {cleanDesc}
+                          </p>
+                          {req.imageKey && (
+                            <a
+                              href={userApi.getAvatarUrl(req.imageKey)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 inline-block text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                            >
+                              {req.thumbnailKey && (
+                                <LazyMediaImage src={req.thumbnailKey} alt=""
+                                  className="mb-1 size-12 rounded object-cover" />
+                              )}
+                              Xem ảnh hóa đơn
+                            </a>
+                          )}
+                          {req.rejectionReason && (
+                            <p className="text-[11px] text-rose-600 dark:text-rose-400 m-0 mt-0.5">
+                              Lý do từ chối: {req.rejectionReason}
+                            </p>
+                          )}
+                          <span className="text-[10px] text-gray-400 mt-1 block">
+                            {new Date(req.createdAt).toLocaleDateString('vi-VN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Parents Action (Only for family members and PENDING) */}
+                      {!isChildAccount && req.status === 'PENDING' && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenApproveMoneyRequest(req)}
+                            className="h-8 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-2xs flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Duyệt cấp</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectingRequestId(req.id);
+                              setRejectionReason('');
+                            }}
+                            className="h-8 px-3 rounded-xl border border-rose-300 hover:bg-rose-50 text-rose-600 text-xs font-bold transition cursor-pointer"
+                          >
+                            <span>Từ chối</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            {/* Close footer */}
+            <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedWalletForRequests(null)}
+                className="h-8 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 10: Create Spend Request / Record Spend for Child */}
+      {isSpendRequestModalOpen && selectedWalletForRequests && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => {
+            setIsSpendRequestModalOpen(false);
+            setSelectedWalletForRequests(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              {isChildAccount ? 'Xin tiền bố mẹ' : `Ghi khoản chi cho ví của bé ${selectedWalletForRequests.childName}`}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              {isChildAccount
+                ? 'Yêu cầu sẽ được gửi đến bố mẹ trong nhóm gia đình để phê duyệt.'
+                : 'Khoản chi tiêu sẽ được trừ trực tiếp vào số dư ví của bé và lưu vào lịch sử thu chi.'}
+            </p>
+
+            <form onSubmit={handleCreateSpendRequest} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Số tiền {isChildAccount ? 'cần xin' : 'chi tiêu'} (VNĐ) *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={requestAmount ? Number(requestAmount).toLocaleString('vi-VN') : ''}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/\D/g, '');
+                    setRequestAmount(raw);
+                  }}
+                  placeholder="VD: 20.000, 50.000"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              {!isChildAccount && (
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Danh mục chi tiêu
+                  </label>
+                  <select
+                    value={selectedSpendCategory}
+                    onChange={(e) => setSelectedSpendCategory(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="">-- Chọn danh mục (hoặc để mặc định) --</option>
+                    {categoriesList.filter((c) => (c.kind || c.type) !== 'INCOME').map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  {isChildAccount ? 'Mục đích sử dụng / Lý do xin tiền *' : 'Nội dung chi tiêu (bé mua gì, ăn uống gì...) *'}
+                </label>
+                <input
+                  type="text"
+                  value={requestDescription}
+                  onChange={(e) => setRequestDescription(e.target.value)}
+                  placeholder={isChildAccount ? 'VD: Mua sách vở, Mua bút màu...' : 'VD: Mua trà sữa, Mua đồ chơi, Ăn sáng...'}
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSpendRequestModalOpen(false);
+                    setSelectedWalletForRequests(null);
+                  }}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingSpendRequest || !requestAmount || !requestDescription.trim()}
+                  className="h-9 px-5 rounded-xl bg-[#007F53] text-xs font-bold text-white hover:bg-[#004D3B] transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingSpendRequest
+                    ? 'Đang lưu...'
+                    : isChildAccount
+                      ? 'Gửi yêu cầu'
+                      : 'Ghi chi tiêu cho bé'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 11: Rejection Reason Dialog */}
+      {rejectingRequestId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setRejectingRequestId(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-2xl border border-rose-200 dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className="text-sm font-bold text-rose-600 m-0 mb-1">Từ chối yêu cầu xin tiền</h4>
+            <p className="text-xs text-gray-600 dark:text-slate-400 mb-3">
+              Nhập lý do bố mẹ từ chối để bé nắm được:
+            </p>
+            <form onSubmit={handleRejectSpendRequest} className="flex flex-col gap-3">
+              <input
+                type="text"
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="VD: Khoản này chưa cần thiết, tuần này đã dùng quá hạn mức..."
+                className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                required
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectingRequestId(null)}
+                  className="h-8 px-3 rounded-lg border text-xs"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="h-8 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                >
+                  Xác nhận từ chối
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 12: Nhiệm vụ của bé (Chores) */}
+      {selectedWalletForChores && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedWalletForChores(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800 flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">⭐</span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 m-0">
+                    Nhiệm vụ của bé {selectedWalletForChores.childName}
+                  </h3>
+                  <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                    Hoàn thành việc nhà để nhận thưởng vào ví
+                  </span>
+                </div>
+              </div>
+              {!isChildAccount && (
+                <button
+                  type="button"
+                  onClick={() => setIsCreateChoreModalOpen(true)}
+                  className="h-8 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white transition flex items-center gap-1.5 shadow-2xs"
+                >
+                  <FinanceIcon name="plus" size={13} />
+                  <span>Giao nhiệm vụ</span>
+                </button>
+              )}
+            </div>
+
+            {/* List Chores */}
+            <div className="flex-1 overflow-y-auto py-3 flex flex-col gap-2.5">
+              {isLoadingChores ? (
+                <div className="p-8 text-center text-xs text-[#64748B]">Đang tải danh sách nhiệm vụ...</div>
+              ) : walletChores.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#64748B] dark:text-slate-400 rounded-2xl bg-gray-50 dark:bg-[#0B0F19] border border-dashed border-gray-200 dark:border-slate-800 flex flex-col items-center gap-2">
+                  <span>Chưa có nhiệm vụ nào được giao cho bé.</span>
+                  {!isChildAccount && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateChoreModalOpen(true)}
+                      className="mt-1 h-7 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
+                    >
+                      + Giao nhiệm vụ đầu tiên
+                    </button>
+                  )}
+                </div>
+              ) : (
+                walletChores.map((chore) => {
+                  const iconUrl = resolveChoreIconUrl(chore.icon, chore.id || chore.title);
+                  return (
+                    <div
+                      key={chore.id}
+                      className="p-3.5 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700/60 flex items-center justify-between gap-3 shadow-2xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <span className="size-11 shrink-0 grid place-items-center rounded-xl bg-white dark:bg-slate-700 border border-gray-200 dark:border-slate-600 p-1 shadow-2xs overflow-hidden">
+                          <img src={iconUrl} alt="chore icon" className="size-full object-contain" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <strong className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
+                              {chore.title}
+                            </strong>
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${chore.status === 'APPROVED'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                : chore.status === 'SUBMITTED'
+                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                  : chore.status === 'REJECTED'
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                    : chore.status === 'FAILED'
+                                      ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                      : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                            >
+                              {chore.status === 'APPROVED'
+                                ? 'Đã duyệt thưởng'
+                                : chore.status === 'SUBMITTED'
+                                  ? 'Bé đã làm xong'
+                                  : chore.status === 'REJECTED'
+                                    ? 'Cần làm lại'
+                                    : chore.status === 'FAILED'
+                                      ? 'Không thành công'
+                                      : 'Đang thực hiện'}
+                            </span>
+                            {chore.status === 'APPROVED' && chore.approvedByUserName && (
+                              <span className="rounded-full px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap shrink-0 border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                ✓ Duyệt: {chore.approvedByUserName}
+                              </span>
+                            )}
+                          </div>
+                          {chore.description && (
+                            <p className="text-xs text-gray-600 dark:text-slate-400 m-0 mt-0.5 truncate">
+                              {chore.description}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-2 mt-1 text-[11px]">
+                            <span className="font-bold text-amber-600 dark:text-amber-400">
+                              Thưởng: +{(chore.rewardAmount || 0).toLocaleString('vi-VN')} đ
+                            </span>
+                            {chore.dueDate && (
+                              <span className="text-gray-400">
+                                · Hạn: {chore.dueDate}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Actions for chores */}
+                      {!isChildAccount && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {chore.status === 'SUBMITTED' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleApproveChore(chore)}
+                                className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs"
+                              >
+                                Duyệt thưởng
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectingChoreId(chore.id);
+                                  setRejectActionType('RETRY');
+                                  setChoreRejectReason('');
+                                }}
+                                className="h-7 px-2 rounded-lg border border-amber-300 hover:bg-amber-50 text-amber-700 text-[11px] font-bold transition"
+                              >
+                                Làm lại
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectingChoreId(chore.id);
+                                  setRejectActionType('FAILED');
+                                  setChoreRejectReason('');
+                                }}
+                                className="h-7 px-2 rounded-lg border border-rose-300 hover:bg-rose-50 text-rose-600 text-[11px] font-bold transition"
+                              >
+                                Không đạt
+                              </button>
+                            </>
+                          )}
+                          {chore.status === 'ASSIGNED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleApproveChore(chore)}
+                              title="Xác nhận hoàn thành & thưởng ngay cho bé"
+                              className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-2xs"
+                            >
+                              Đã xong & Thưởng
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteChore(chore)}
+                            title="Xóa nhiệm vụ"
+                            className="size-7 rounded-lg text-rose-500 hover:bg-rose-50 grid place-items-center transition"
+                          >
+                            <FinanceIcon name="delete" size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Close footer */}
+            <div className="pt-3 border-t border-gray-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedWalletForChores(null)}
+                className="h-8 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 13: Giao nhiệm vụ mới cho bé */}
+      {isCreateChoreModalOpen && selectedWalletForChores && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setIsCreateChoreModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Giao nhiệm vụ cho bé {selectedWalletForChores.childName}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              Khuyến khích bé làm việc nhà để rèn luyện thói quen và nhận thưởng
+            </p>
+
+            <form onSubmit={handleCreateChore} className="flex flex-col gap-3">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Tên nhiệm vụ *
+                </label>
+                <input
+                  type="text"
+                  value={choreTitle}
+                  onChange={(e) => setChoreTitle(e.target.value)}
+                  placeholder="VD: Dọn dẹp phòng ngủ, Rửa bát sau bữa tối, Đạt điểm 10..."
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Mô tả chi tiết (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={choreDescription}
+                  onChange={(e) => setChoreDescription(e.target.value)}
+                  placeholder="VD: Quét nhà sạch sẽ và cất gọn đồ chơi vào thùng"
+                  className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Tiền thưởng (VNĐ) *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={choreReward ? Number(choreReward).toLocaleString('vi-VN') : ''}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/\D/g, '')
+                      setChoreReward(raw)
+                    }}
+                    placeholder="VD: 10.000, 20.000"
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Hạn hoàn thành
+                  </label>
+                  <DatePicker
+                    value={choreDueDate}
+                    onChange={(val) => setChoreDueDate(val)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Tần suất
+                  </label>
+                  <select
+                    value={choreFrequency}
+                    onChange={(e) => setChoreFrequency(e.target.value as any)}
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="ONCE">Một lần</option>
+                    <option value="DAILY">Hàng ngày</option>
+                    <option value="WEEKLY">Hàng tuần</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                    Độ khó
+                  </label>
+                  <select
+                    value={choreDifficulty}
+                    onChange={(e) => setChoreDifficulty(e.target.value as any)}
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="EASY">Dễ ⭐</option>
+                    <option value="MEDIUM">Vừa ⭐⭐</option>
+                    <option value="HARD">Khó ⭐⭐⭐</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Chọn Biểu tượng nhiệm vụ */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block">
+                    Biểu tượng nhiệm vụ
+                  </label>
+                  <span className="text-[11px] text-gray-400 dark:text-slate-400">
+                    {choreSelectedIcon ? 'Đã chọn biểu tượng' : 'Tự động chọn ngẫu nhiên'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setChoreSelectedIcon(null)}
+                    className={`h-11 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${choreSelectedIcon === null
+                      ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20'
+                      : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:border-gray-300'
+                      }`}
+                  >
+                    <span>🎲</span>
+                    <span>Ngẫu nhiên</span>
+                  </button>
+                  {CHORE_ICONS.map((ic) => {
+                    const isSelected = choreSelectedIcon === ic.key;
+                    return (
+                      <button
+                        key={ic.key}
+                        type="button"
+                        onClick={() => setChoreSelectedIcon(ic.key)}
+                        title={ic.name}
+                        className={`size-11 rounded-xl border p-1.5 flex items-center justify-center transition cursor-pointer overflow-hidden ${isSelected
+                          ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 ring-2 ring-amber-500/20'
+                          : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-gray-300'
+                          }`}
+                      >
+                        <img src={ic.url} alt={ic.name} className="size-full object-contain" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateChoreModalOpen(false)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingChore || !choreTitle.trim() || !choreReward}
+                  className="h-9 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white transition disabled:opacity-50"
+                >
+                  {isSubmittingChore ? 'Đang lưu...' : 'Giao nhiệm vụ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 14: Chore Reject Feedback */}
+      {rejectingChoreId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setRejectingChoreId(null)}
+        >
+          <div
+            className={`w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-2xl border ${rejectActionType === 'FAILED' ? 'border-rose-200 dark:border-rose-900/40' : 'border-amber-200 dark:border-amber-900/40'
+              }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className={`text-sm font-bold m-0 mb-1 ${rejectActionType === 'FAILED' ? 'text-rose-600' : 'text-amber-600'}`}>
+              {rejectActionType === 'FAILED' ? 'Đánh dấu không thành công' : 'Yêu cầu bé làm lại'}
+            </h4>
+            <p className="text-xs text-gray-600 dark:text-slate-400 mb-3">
+              {rejectActionType === 'FAILED'
+                ? 'Nhập lý do nhiệm vụ không đạt để bé rút kinh nghiệm:'
+                : 'Nhập lời nhắn nhắc nhở để bé sửa lại:'}
+            </p>
+            <form onSubmit={handleRejectChore} className="flex flex-col gap-3">
+              <input
+                type="text"
+                value={choreRejectReason}
+                onChange={(e) => setChoreRejectReason(e.target.value)}
+                placeholder={rejectActionType === 'FAILED' ? 'VD: Quá hạn hoặc chưa đạt yêu cầu...' : 'VD: Con nhớ lau thêm mặt bàn nữa nhé...'}
+                className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                required
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectingChoreId(null)}
+                  className="h-8 px-3 rounded-lg border text-xs"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className={`h-8 px-4 rounded-lg text-white font-bold text-xs ${rejectActionType === 'FAILED' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'
+                    }`}
+                >
+                  {rejectActionType === 'FAILED' ? 'Xác nhận không đạt' : 'Gửi yêu cầu'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 15: Chọn nguồn tiền duyệt thưởng nhiệm vụ */}
+      {approvingChoreItem && selectedWalletForChores && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setApprovingChoreItem(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Duyệt thưởng nhiệm vụ cho bé {selectedWalletForChores.childName}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              Nhiệm vụ: <strong>{approvingChoreItem.title}</strong> · Tiền thưởng: <strong className="text-amber-600 font-bold">+{(approvingChoreItem.rewardAmount || 0).toLocaleString('vi-VN')} đ</strong>
+            </p>
+
+            <form onSubmit={handleConfirmApproveChore} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Nguồn tiền chi trả phần thưởng *
+                </label>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setChoreSource('PERSONAL_ACCOUNT')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${choreSource === 'PERSONAL_ACCOUNT'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="wallet" size={13} />
+                    <span>Ví cá nhân</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChoreSource('GROUP_FUND')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${choreSource === 'GROUP_FUND'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="users" size={13} />
+                    <span>Quỹ chung nhóm</span>
+                  </button>
+                </div>
+
+                {choreSource === 'PERSONAL_ACCOUNT' && (
+                  <select
+                    value={choreSourceAccountId}
+                    onChange={(e) => setChoreSourceAccountId(e.target.value)}
+                    required
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="">-- Chọn ví cá nhân để trừ tiền thưởng --</option>
+                    {personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {choreSource === 'GROUP_FUND' && (
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 m-0 p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700">
+                    Số dư quỹ nhóm: <strong>{(groupFund?.balance || 0).toLocaleString('vi-VN')} {groupFund?.currency || selectedGroup?.baseCurrency}</strong> (Khoản thưởng sẽ được ghi nhận vào lịch sử chi tiêu của nhóm).
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setApprovingChoreItem(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingApproveChore || (choreSource === 'PERSONAL_ACCOUNT' && !choreSourceAccountId)}
+                  className="h-9 px-5 rounded-xl bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700 transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingApproveChore ? 'Đang duyệt...' : 'Xác nhận thưởng cho bé'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 16: Chọn ví cấp tiền khi duyệt yêu cầu xin tiền */}
+      {approvingMoneyRequestItem && selectedWalletForRequests && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => setApprovingMoneyRequestItem(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-[#0F172A] dark:text-slate-100 m-0">
+              Duyệt cấp tiền cho bé {selectedWalletForRequests.childName}
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1 mb-4">
+              Mục đích xin tiền: <strong>{approvingMoneyRequestItem.description?.replace(/^\[MONEY_REQUEST\]\s*/, '')}</strong> · Số tiền: <strong className="text-emerald-700 font-bold">{(approvingMoneyRequestItem.amount || 0).toLocaleString('vi-VN')} đ</strong>
+            </p>
+
+            <form onSubmit={handleConfirmApproveMoneyRequest} className="flex flex-col gap-3.5">
+              <div>
+                <label className="text-xs font-semibold text-[#0F172A] dark:text-slate-300 block mb-1">
+                  Nguồn tiền chi trả *
+                </label>
+                <div className="grid grid-cols-2 gap-2 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setApprovalSource('PERSONAL_ACCOUNT')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${approvalSource === 'PERSONAL_ACCOUNT'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="wallet" size={13} />
+                    <span>Ví cá nhân</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApprovalSource('GROUP_FUND')}
+                    className={`h-9 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${approvalSource === 'GROUP_FUND'
+                      ? 'border-[#007F53] bg-emerald-50 text-[#007F53] dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400'
+                      }`}
+                  >
+                    <FinanceIcon name="users" size={13} />
+                    <span>Quỹ chung nhóm</span>
+                  </button>
+                </div>
+
+                {approvalSource === 'PERSONAL_ACCOUNT' && (
+                  <select
+                    value={approvalSourceAccountId}
+                    onChange={(e) => setApprovalSourceAccountId(e.target.value)}
+                    required
+                    className="w-full h-10 px-3 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  >
+                    <option value="">-- Chọn ví cá nhân để thanh toán --</option>
+                    {personalAccounts.filter((a) => a.currencyCode === selectedGroup?.baseCurrency).map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {approvalSource === 'GROUP_FUND' && (
+                  <p className="text-[11px] text-[#64748B] dark:text-slate-400 m-0 p-2.5 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700">
+                    Số dư quỹ nhóm: <strong>{(groupFund?.balance || 0).toLocaleString('vi-VN')} {groupFund?.currency || selectedGroup?.baseCurrency}</strong> (Khoản cấp sẽ được ghi nhận vào lịch sử chi tiêu của nhóm).
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setApprovingMoneyRequestItem(null)}
+                  className="h-9 px-4 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-300 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingApproveMoneyRequest || (approvalSource === 'PERSONAL_ACCOUNT' && !approvalSourceAccountId)}
+                  className="h-9 px-5 rounded-xl bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700 transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingApproveMoneyRequest ? 'Đang cấp...' : 'Xác nhận cấp tiền cho bé'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: View who reacted to message */}
+      {viewingReactionModalMessage && (() => {
+        const reactionsList = viewingReactionModalMessage.reactions || [];
+        const uniqueEmojis = Array.from(new Set(reactionsList.map((r) => r.reaction)));
+        const filteredList = reactionModalTab === 'ALL'
+          ? reactionsList
+          : reactionsList.filter((r) => r.reaction === reactionModalTab);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-fadeIn"
+            onClick={() => setViewingReactionModalMessage(null)}
+          >
+            <div
+              className="w-full max-w-sm rounded-2xl bg-[#242526] text-white p-4 shadow-2xl border border-gray-700/60"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3">
+                <h4 className="text-sm font-bold text-white m-0">
+                  Cảm xúc về tin nhắn
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setViewingReactionModalMessage(null)}
+                  className="size-7 rounded-full grid place-items-center bg-[#3a3b3c] text-gray-300 hover:text-white hover:bg-[#4e4f50] transition"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Tabs list: "Tất cả N", "😆 N", etc. */}
+              <div className="flex items-center gap-4 border-b border-gray-700/80 mb-3 px-1 overflow-x-auto no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setReactionModalTab('ALL')}
+                  className={`pb-2.5 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap border-b-2 ${reactionModalTab === 'ALL'
+                    ? 'border-blue-500 text-blue-400'
+                    : 'border-transparent text-gray-400 hover:text-gray-200'
+                    }`}
+                >
+                  <span>Tất cả</span>
+                  <span>{reactionsList.length}</span>
+                </button>
+                {uniqueEmojis.map((emoji) => {
+                  const count = reactionsList.filter((r) => r.reaction === emoji).length;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setReactionModalTab(emoji)}
+                      className={`pb-2.5 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap border-b-2 ${reactionModalTab === emoji
+                        ? 'border-blue-500 text-blue-400'
+                        : 'border-transparent text-gray-400 hover:text-gray-200'
+                        }`}
+                    >
+                      <span className="text-sm">{emoji}</span>
+                      <span>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* List of members who reacted */}
+              <div className="max-h-72 overflow-y-auto divide-y divide-gray-700/40 pr-0.5">
+                {filteredList.map((r, rIdx) => {
+                  const isCurrentUserReaction = r.userId === currentUser?.id;
+                  const memberInfo = members.find((m) => m.userId === r.userId);
+                  const displayName = isCurrentUserReaction
+                    ? (currentUser?.fullName || currentUser?.username || 'Bạn')
+                    : (r.userName || memberInfo?.user?.fullName || memberInfo?.nickname || 'Thành viên');
+                  const rawAvatar = memberInfo?.user?.avatarUrl || memberInfo?.user?.avatarKey;
+                  const avatarSrc = isCurrentUserReaction
+                    ? (currentUser?.avatarUrl ? userApi.getAvatarUrl(currentUser.avatarUrl) : null)
+                    : (rawAvatar ? userApi.getAvatarUrl(rawAvatar) : null);
+
+                  return (
+                    <div
+                      key={rIdx}
+                      onClick={() => {
+                        if (isCurrentUserReaction && viewingReactionModalMessage) {
+                          handleToggleReaction(viewingReactionModalMessage.id, r.reaction);
+                        }
+                      }}
+                      className={`py-2.5 flex items-center justify-between rounded-xl px-2 transition ${isCurrentUserReaction ? 'cursor-pointer hover:bg-white/5' : ''
+                        }`}
+                      title={isCurrentUserReaction ? 'Nhấp để gỡ cảm xúc của bạn' : undefined}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="size-9 rounded-full overflow-hidden bg-gray-700 grid place-items-center text-white font-bold text-xs shrink-0">
+                          {avatarSrc ? (
+                            <img
+                              src={avatarSrc}
+                              alt={displayName}
+                              className="size-full object-cover"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            displayName.charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-xs font-bold text-gray-100 truncate">
+                            {displayName}
+                          </span>
+                          {isCurrentUserReaction && (
+                            <span className="text-[11px] text-gray-400 font-normal">
+                              Nhấp để gỡ
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-2xl leading-none shrink-0">{r.reaction}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {editingCommentTarget && (
+        <div className="fixed inset-0 z-[100] grid place-items-center bg-black/35 p-4" onMouseDown={() => setEditingCommentTarget(null)}>
+          <form className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl" onMouseDown={(event) => event.stopPropagation()} onSubmit={(event) => { event.preventDefault(); handleEditComment(editingCommentTarget.targetId, editingCommentTarget.comment); }}>
+            <h3 className="m-0 text-base font-bold text-[#0F172A]">Chỉnh sửa bình luận</h3>
+            <textarea autoFocus value={editingCommentText} onChange={(event) => setEditingCommentText(event.target.value)} className="mt-3 min-h-24 w-full resize-none rounded-xl border border-emerald-200 p-3 text-sm outline-none focus:border-emerald-500" />
+            <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setEditingCommentTarget(null)} className="rounded-lg px-3 py-2 text-sm text-slate-600">Hủy</button><button type="submit" className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Lưu chỉnh sửa</button></div>
+          </form>
+        </div>
+      )}
+
+      {/* ── MODAL CHI TIẾT GIAO DỊCH CHUẨN DESIGN 3 CARD NHƯ BẢN APP ── */}
+      {viewingExpense && (() => {
+        const exp = viewingExpense;
+        const catName = exp.category?.name || 'Chi tiêu';
+        const payerName = exp.payer?.fullName || (exp.paidByUserId === currentUser?.id ? 'Bạn' : null) || members.find((m) => m.userId === exp.paidByUserId)?.user?.fullName || 'Thành viên';
+        const rawComments = commentsByTarget[exp.id] || [];
+        const comments = [...rawComments].sort((a, b) => {
+          const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return tA - tB;
+        });
+
+        // Phân chia chi phí thực tế từ splits
+        const splitsList = exp.splits && exp.splits.length > 0
+          ? exp.splits.map((s) => ({
+            userId: s.userId,
+            name: s.userId === currentUser?.id ? 'Bạn' : (s.userName || members.find((m) => m.userId === s.userId)?.user?.fullName || 'Thành viên'),
+            amount: s.amount,
+          }))
+          : members.map((m) => ({
+            userId: m.userId,
+            name: m.userId === currentUser?.id ? 'Bạn' : (m.user?.fullName || m.nickname || 'Thành viên'),
+            amount: Math.round(exp.amount / Math.max(1, members.length)),
+          }));
+
+        const isMine = exp.paidByUserId === currentUser?.id;
+        const canDelete = isMine || myMemberInfo?.role === 'OWNER' || myMemberInfo?.role === 'ADMIN';
+
+        return (
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setViewingExpense(null)}
+          >
+            <div
+              className="relative flex flex-col w-full max-w-xl h-[88vh] max-h-[760px] rounded-3xl bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header Modal - Cố định */}
+              <div className="shrink-0 flex items-center justify-between border-b border-gray-100 dark:border-slate-800 px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewingExpense(null)}
+                    className="grid size-7.5 place-items-center rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 transition cursor-pointer"
+                  >
+                    <FinanceIcon name="chevron-left" size={15} />
+                  </button>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 m-0">Chi tiết giao dịch</h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSendTransactionToChat(
+                        exp.description === 'Khoản chi nhóm' ? (exp.category?.name || exp.description) : exp.description,
+                        exp.amount,
+                        'EXPENSE',
+                        exp.id,
+                        `Danh mục: ${exp.category?.name || 'Chi tiêu'}\n${exp.paymentSource === 'GROUP_FUND'
+                          ? `Nguồn: Quỹ chung · Thực hiện bởi: ${memberName(exp.paidByUserId, exp.payer?.fullName)}`
+                          : `Nguồn: Ví cá nhân · Chi bởi: ${memberName(exp.paidByUserId, exp.payer?.fullName)}`
+                        }\nThời gian: ${formatGroupDateTime(exp.createdAt || exp.expenseDate)}`
+                      );
+                      setViewingExpense(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-xs font-semibold hover:bg-sky-100 transition cursor-pointer"
+                  >
+                    <FinanceIcon name="send" size={12} />
+                    <span>Gửi vào nhóm</span>
+                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpense(exp)}
+                      className="grid size-7.5 place-items-center rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition cursor-pointer"
+                      title="Xóa khoản chi"
+                    >
+                      <FinanceIcon name="delete" size={14} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setViewingExpense(null)}
+                    className="grid size-7.5 place-items-center rounded-xl text-gray-400 hover:text-gray-600 transition cursor-pointer text-sm"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* PHẦN TRÊN: THÔNG TIN GIAO DỊCH (Cố định, thu nhỏ gọn, không trượt) */}
+              <div className="shrink-0 px-5 pt-3 pb-2.5 space-y-2 border-b border-gray-100 dark:border-slate-800 bg-[#fbfdfc] dark:bg-slate-900/60">
+                <p className="text-xs text-slate-600 dark:text-slate-300">{PURPOSE_LABELS[exp.financialPurpose ?? (exp.paymentSource === 'GROUP_FUND' ? 'FUND_EXPENSE' : 'MEMBER_SPLIT')]}</p>
+                {isLeader && selectedGroup && (expenseEdit?.id !== exp.id ? (
+                  <button type="button" className="min-h-9 rounded-lg border px-3 text-xs" onClick={() => setExpenseEdit({ id: exp.id, description: exp.description, notes: exp.notes ?? '' })}>Sửa nội dung khoản chi</button>
+                ) : (
+                  <form className="grid gap-2 text-xs" onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (expenseEditBusy || !expenseEdit.description.trim()) return;
+                    setExpenseEditBusy(true);
+                    try {
+                      const edited = await groupApi.updateExpense(selectedGroup.id, exp.id, { description: expenseEdit.description.trim(), notes: expenseEdit.notes.trim() });
+                      setExpenses((rows) => rows.map((row) => row.id === edited.id ? edited : row));
+                      setViewingExpense(edited);
+                      setExpenseEdit(null);
+                    } catch (cause) {
+                      onNotify(isAxiosError(cause) ? cause.response?.data?.message || 'Không thể sửa khoản chi' : 'Không thể sửa khoản chi');
+                    } finally { setExpenseEditBusy(false); }
+                  }}>
+                    <label>Nội dung<input className="ml-2 min-h-9 rounded border px-2 dark:bg-slate-800" maxLength={300} required value={expenseEdit.description} onChange={(event) => setExpenseEdit({ ...expenseEdit, description: event.target.value })} /></label>
+                    <label>Ghi chú<input className="ml-2 min-h-9 rounded border px-2 dark:bg-slate-800" maxLength={1000} value={expenseEdit.notes} onChange={(event) => setExpenseEdit({ ...expenseEdit, notes: event.target.value })} /></label>
+                    <div className="flex gap-2"><button type="submit" className="min-h-9 rounded bg-emerald-700 px-3 text-white" disabled={expenseEditBusy}>Lưu nội dung</button><button type="button" className="min-h-9 rounded border px-3" onClick={() => setExpenseEdit(null)}>Hủy</button></div>
+                  </form>
+                ))}
+                <div className="rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-800 p-3 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#FCE8E6] text-[#C5221F] dark:bg-rose-950/60 dark:text-rose-400 shadow-2xs">
+                      <FinanceIcon
+                        name={resolveCategoryIconName(exp.category?.icon, 'EXPENSE', exp.description)}
+                        size={20}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate m-0" title={exp.description}>{exp.description}</h4>
+                      <strong className="text-base font-semibold text-[#C5221F] dark:text-rose-400 mt-0.5 block">
+                        -{exp.amount.toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="my-2 h-px bg-gray-100 dark:bg-slate-700/60" />
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Danh mục</span>
+                      <span className="font-bold text-[#007F53] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded text-[11px]">
+                        {catName}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Thời gian</span>
+                      <strong className="text-gray-700 dark:text-slate-200 text-[11px]">
+                        {exp.expenseDate ? new Date(exp.expenseDate).toLocaleDateString('vi-VN') : 'Hôm nay'}
+                      </strong>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Người tạo</span>
+                      <strong className="text-gray-700 dark:text-slate-200 text-[11px] truncate max-w-[130px]" title={payerName}>{payerName}</strong>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Nguồn tiền</span>
+                      <span
+                        className={`font-bold px-2 py-0.5 rounded text-[11px] ${exp.paymentSource === 'GROUP_FUND'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : 'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-slate-200'
+                          }`}
+                      >
+                        {exp.paymentSource === 'GROUP_FUND' ? 'Quỹ nhóm' : 'Ví cá nhân'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {exp.notes && (
+                    <div className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                      <span className="font-bold mr-1">Ghi chú:</span>{exp.notes}
+                    </div>
+                  )}
+                </div>
+
+                {/* Phân chia chi phí nếu có (thu gọn) */}
+                {selectedGroup?.groupType !== 'FAMILY' && selectedGroup?.groupType !== 'COUPLE' && (
+                  <div className="rounded-xl border border-gray-100 dark:border-slate-800 bg-white dark:bg-slate-800 p-2.5 shadow-2xs">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-xs font-bold text-[#0F172A] dark:text-slate-100">Phân chia chi phí</span>
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
+                        Chia đều
+                      </span>
+                    </div>
+                    <div className="max-h-20 overflow-y-auto divide-y divide-gray-50 dark:divide-slate-700/50">
+                      {splitsList.map((s, idx) => (
+                        <div key={s.userId || idx} className="flex items-center justify-between py-1 text-[11px]">
+                          <span className="text-gray-700 dark:text-slate-200">{s.name}</span>
+                          <strong className="text-gray-900 dark:text-slate-100">{s.amount.toLocaleString('vi-VN')} đ</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* PHẦN DƯỚI: BÌNH LUẬN - VÙNG TRƯỢT ĐỘC LẬP (flex-1 min-h-0) */}
+              <div className="flex-1 min-h-0 flex flex-col p-4 bg-white dark:bg-slate-900">
+                <div className="shrink-0 flex items-center justify-between pb-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 m-0">
+                    Bình luận ({comments.length})
+                  </h4>
+                </div>
+
+                {/* Danh sách bình luận: cuộn độc lập */}
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1.5">
+                  {comments.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-full py-8 text-center text-gray-400 dark:text-slate-500">
+                      <FinanceIcon name="message-square" size={24} className="opacity-40 mb-1" />
+                      <p className="text-xs italic m-0">Chưa có bình luận nào. Hãy là người đầu tiên bình luận!</p>
+                    </div>
+                  ) : (
+                    comments.map((c) => {
+                      const isMe = c.userId === currentUser?.id;
+                      const memberInfo = members.find((m) => m.userId === c.userId);
+                      const authorName = isMe ? 'Bạn' : (c.user?.fullName || memberInfo?.user?.fullName || memberInfo?.nickname || 'Thành viên');
+                      const rawAvatar = isMe ? currentUser?.avatarUrl : (c.user?.avatarUrl || memberInfo?.user?.avatarUrl || memberInfo?.user?.avatarKey);
+                      const avatarSrc = rawAvatar ? userApi.getAvatarUrl(rawAvatar) : null;
+                      const parent = c.parentCommentId ? comments.find((p) => p.id === c.parentCommentId) : null;
+                      const likeInfo = commentLikes[c.id] || { count: 0, liked: false };
+
+                      return (
+                        <div
+                          key={c.id}
+                          className={`flex items-start gap-2.5 ${parent ? 'ml-7' : ''}`}
+                        >
+                          <div className="size-8 rounded-full overflow-hidden bg-emerald-100 dark:bg-slate-800 border border-emerald-200/60 dark:border-slate-700 grid place-items-center text-emerald-800 dark:text-emerald-400 font-bold text-xs shrink-0 shadow-2xs">
+                            {avatarSrc ? (
+                              <img src={avatarSrc} alt={authorName} className="size-full object-cover" />
+                            ) : (
+                              authorName.charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="rounded-2xl bg-gray-50 dark:bg-slate-800/80 border border-gray-100 dark:border-slate-700/60 p-3 text-xs shadow-2xs">
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <strong className="text-gray-900 dark:text-slate-100 font-bold">{authorName}</strong>
+                                <span className="text-[10px] text-gray-400">
+                                  {new Date(c.createdAt).toLocaleString('vi-VN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+                              <p className="text-gray-700 dark:text-slate-300 m-0 leading-relaxed">
+                                {parent && (
+                                  <strong className="text-[#007F53] dark:text-emerald-400 mr-1">
+                                    @{parent.user?.fullName || 'Thành viên'}
+                                  </strong>
+                                )}
+                                {c.content}
+                              </p>
+                            </div>
+
+                            <div className="mt-1.5 flex items-center gap-3.5 pl-2 text-[11.5px]">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleLikeComment(c.id)}
+                                className={`inline-flex items-center gap-1.5 font-bold transition cursor-pointer ${
+                                  likeInfo.liked
+                                    ? 'text-rose-600 hover:text-rose-700'
+                                    : 'text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                <span className={likeInfo.liked ? 'text-rose-600 fill-rose-600 animate-in zoom-in-75 duration-150' : 'text-gray-500'}>
+                                  <FinanceIcon
+                                    name="heart"
+                                    size={13}
+                                    className={likeInfo.liked ? 'fill-rose-600 text-rose-600' : ''}
+                                  />
+                                </span>
+                                <span>{likeInfo.liked ? 'Đã thích' : 'Thích'}{likeInfo.count > 0 ? ` (${likeInfo.count})` : ''}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingTo((prev) => ({ ...prev, [exp.id]: c.id }));
+                                  setInlineCommentText((prev) => ({ ...prev, [exp.id]: `@${authorName} ` }));
+                                }}
+                                className="font-semibold text-[#007F53] dark:text-emerald-400 hover:underline cursor-pointer"
+                              >
+                                Trả lời
+                              </button>
+                              {isMe && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditComment(exp.id, c)}
+                                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                                  >
+                                    Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(exp.id, c.id)}
+                                    className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                  >
+                                    Xóa
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Thanh nhập bình luận cố định ở đáy */}
+                <div className="shrink-0 flex items-center gap-2 pt-2.5 mt-2 border-t border-gray-100 dark:border-slate-800">
+                  <input
+                    type="text"
+                    value={inlineCommentText[exp.id] || ''}
+                    onChange={(e) =>
+                      setInlineCommentText((prev) => ({ ...prev, [exp.id]: e.target.value }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleInlineComment(exp.id, 'GROUP_EXPENSE');
+                      }
+                    }}
+                    placeholder={replyingTo[exp.id] ? 'Viết câu trả lời...' : 'Viết bình luận cho khoản chi này...'}
+                    className="flex-1 h-9 px-3.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-gray-800 dark:text-slate-100 placeholder:text-gray-400 outline-none focus:border-[#007F53]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleInlineComment(exp.id, 'GROUP_EXPENSE')}
+                    className="h-9 px-4 rounded-xl bg-[#007F53] text-white text-xs font-bold hover:bg-[#004D3B] transition cursor-pointer shadow-2xs"
+                  >
+                    Gửi
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── MODAL CHI TIẾT NỘP QUỸ CHUNG (KÈM BÌNH LUẬN) ── */}
+      {viewingContribution && (() => {
+        const c = viewingContribution;
+        const rawComments = commentsByTarget[c.id] || [];
+        const comments = [...rawComments].sort((a, b) => {
+          const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return tA - tB;
+        });
+
+        const contributor = memberName(c.contributorUserId, c.contributorName);
+        const dtStr = c.createdAt || c.contributedAt ? formatGroupDateTime(c.createdAt || c.contributedAt) : 'Vừa xong';
+
+        return (
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setViewingContribution(null)}
+          >
+            <div
+              className="relative flex flex-col w-full max-w-xl h-[88vh] max-h-[760px] rounded-3xl bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header Modal - Cố định */}
+              <div className="shrink-0 flex items-center justify-between border-b border-gray-100 dark:border-slate-800 px-5 py-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewingContribution(null)}
+                    className="grid size-7.5 place-items-center rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 transition cursor-pointer"
+                  >
+                    <FinanceIcon name="chevron-left" size={15} />
+                  </button>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 m-0">Chi tiết nộp quỹ</h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSendTransactionToChat(
+                        'Nộp quỹ chung',
+                        c.amount,
+                        'FUND_CONTRIBUTION',
+                        c.id,
+                        `Danh mục: Nộp quỹ chung\nThực hiện bởi: ${contributor}\nThời gian: ${dtStr}`
+                      );
+                      setViewingContribution(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-xs font-semibold hover:bg-sky-100 transition cursor-pointer"
+                  >
+                    <FinanceIcon name="send" size={12} />
+                    <span>Gửi vào nhóm</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewingContribution(null)}
+                    className="grid size-7.5 place-items-center rounded-xl text-gray-400 hover:text-gray-600 transition cursor-pointer text-sm"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* PHẦN TRÊN: THÔNG TIN NỘP QUỸ (Cố định, thu nhỏ gọn, không trượt) */}
+              <div className="shrink-0 px-5 pt-3 pb-2.5 space-y-2 border-b border-gray-100 dark:border-slate-800 bg-[#fbfdfc] dark:bg-slate-900/60">
+                <div className="rounded-xl border border-emerald-100 dark:border-slate-800 bg-white dark:bg-slate-800 p-3 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#E6F4EA] text-[#137333] dark:bg-emerald-950/60 dark:text-emerald-400 shadow-2xs">
+                      <FinanceIcon name="wallet" size={20} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-bold text-[#0F172A] dark:text-slate-100 truncate m-0">Nộp quỹ chung</h4>
+                      <strong className="text-base font-semibold text-[#137333] dark:text-emerald-400 mt-0.5 block">
+                        +{c.amount.toLocaleString('vi-VN')} đ
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="my-2 h-px bg-gray-100 dark:bg-slate-700/60" />
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Hạng mục</span>
+                      <span className="font-bold text-[#007F53] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded text-[11px]">
+                        Đóng quỹ
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Thời gian</span>
+                      <strong className="text-gray-700 dark:text-slate-200 text-[11px]">{dtStr}</strong>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Người nộp</span>
+                      <strong className="text-gray-700 dark:text-slate-200 text-[11px] truncate max-w-[130px]" title={contributor}>{contributor}</strong>
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-lg bg-gray-50 dark:bg-slate-800/80 px-2.5 py-1.5 border border-gray-100 dark:border-slate-700/50">
+                      <span className="text-gray-500 dark:text-slate-400 text-[11px] font-medium">Trạng thái</span>
+                      <span className="font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded text-[11px]">
+                        Đã cộng vào quỹ
+                      </span>
+                    </div>
+                  </div>
+
+                  {c.note && (
+                    <div className="mt-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/60 px-2.5 py-1.5 text-[11px] text-emerald-900 dark:text-emerald-300">
+                      <span className="font-bold mr-1">Ghi chú:</span>{c.note}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* PHẦN DƯỚI: BÌNH LUẬN - VÙNG TRƯỢT ĐỘC LẬP (flex-1 min-h-0) */}
+              <div className="flex-1 min-h-0 flex flex-col p-4 bg-white dark:bg-slate-900">
+                <div className="shrink-0 flex items-center justify-between pb-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 m-0">
+                    Bình luận ({comments.length})
+                  </h4>
+                </div>
+
+                {/* Danh sách bình luận: cuộn độc lập */}
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1.5">
+                  {comments.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-full py-8 text-center text-gray-400 dark:text-slate-500">
+                      <FinanceIcon name="message-square" size={24} className="opacity-40 mb-1" />
+                      <p className="text-xs italic m-0">Chưa có bình luận nào cho lần nộp quỹ này. Hãy để lại bình luận đầu tiên!</p>
+                    </div>
+                  ) : (
+                    comments.map((comment) => {
+                      const isMe = comment.userId === currentUser?.id;
+                      const memberInfo = members.find((m) => m.userId === comment.userId);
+                      const authorName = isMe ? 'Bạn' : (comment.user?.fullName || memberInfo?.user?.fullName || memberInfo?.nickname || 'Thành viên');
+                      const rawAvatar = isMe ? currentUser?.avatarUrl : (comment.user?.avatarUrl || memberInfo?.user?.avatarUrl || memberInfo?.user?.avatarKey);
+                      const avatarSrc = rawAvatar ? userApi.getAvatarUrl(rawAvatar) : null;
+                      const parent = comment.parentCommentId ? comments.find((p) => p.id === comment.parentCommentId) : null;
+                      const likeInfo = commentLikes[comment.id] || { count: 0, liked: false };
+
+                      return (
+                        <div
+                          key={comment.id}
+                          className={`flex items-start gap-2.5 ${parent ? 'ml-7' : ''}`}
+                        >
+                          <div className="size-8 rounded-full overflow-hidden bg-emerald-100 dark:bg-slate-800 border border-emerald-200/60 dark:border-slate-700 grid place-items-center text-emerald-800 dark:text-emerald-400 font-bold text-xs shrink-0 shadow-2xs">
+                            {avatarSrc ? (
+                              <img src={avatarSrc} alt={authorName} className="size-full object-cover" />
+                            ) : (
+                              authorName.charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="rounded-2xl bg-gray-50 dark:bg-slate-800/80 border border-gray-100 dark:border-slate-700/60 p-3 text-xs shadow-2xs">
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <strong className="text-gray-900 dark:text-slate-100 font-bold">{authorName}</strong>
+                                <span className="text-[10px] text-gray-400">
+                                  {new Date(comment.createdAt).toLocaleString('vi-VN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                  })}
+                                </span>
+                              </div>
+                              <p className="text-gray-700 dark:text-slate-300 m-0 leading-relaxed">
+                                {parent && (
+                                  <strong className="text-[#007F53] dark:text-emerald-400 mr-1">
+                                    @{parent.user?.fullName || 'Thành viên'}
+                                  </strong>
+                                )}
+                                {comment.content}
+                              </p>
+                            </div>
+
+                            <div className="mt-1.5 flex items-center gap-3.5 pl-2 text-[11.5px]">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleLikeComment(comment.id)}
+                                className={`inline-flex items-center gap-1.5 font-bold transition cursor-pointer ${
+                                  likeInfo.liked
+                                    ? 'text-rose-600 hover:text-rose-700'
+                                    : 'text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200'
+                                }`}
+                              >
+                                <span className={likeInfo.liked ? 'text-rose-600 fill-rose-600 animate-in zoom-in-75 duration-150' : 'text-gray-500'}>
+                                  <FinanceIcon
+                                    name="heart"
+                                    size={13}
+                                    className={likeInfo.liked ? 'fill-rose-600 text-rose-600' : ''}
+                                  />
+                                </span>
+                                <span>{likeInfo.liked ? 'Đã thích' : 'Thích'}{likeInfo.count > 0 ? ` (${likeInfo.count})` : ''}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingTo((prev) => ({ ...prev, [c.id]: comment.id }));
+                                  setInlineCommentText((prev) => ({ ...prev, [c.id]: `@${authorName} ` }));
+                                }}
+                                className="font-semibold text-[#007F53] dark:text-emerald-400 hover:underline cursor-pointer"
+                              >
+                                Trả lời
+                              </button>
+                              {isMe && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditComment(c.id, comment)}
+                                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                                  >
+                                    Sửa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(c.id, comment.id)}
+                                    className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                  >
+                                    Xóa
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Thanh nhập bình luận trong Modal nộp quỹ */}
+                <div className="shrink-0 flex items-center gap-2 pt-2.5 mt-2 border-t border-gray-100 dark:border-slate-800">
+                  <input
+                    type="text"
+                    value={inlineCommentText[c.id] || ''}
+                    onChange={(e) =>
+                      setInlineCommentText((prev) => ({ ...prev, [c.id]: e.target.value }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleInlineComment(c.id, 'FUND_CONTRIBUTION');
+                      }
+                    }}
+                    placeholder={replyingTo[c.id] ? 'Viết câu trả lời...' : 'Viết bình luận cho khoản nộp quỹ này...'}
+                    className="flex-1 h-9 px-3.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-gray-800 dark:text-slate-100 placeholder:text-gray-400 outline-none focus:border-[#007F53]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleInlineComment(c.id, 'FUND_CONTRIBUTION')}
+                    className="h-9 px-4 rounded-xl bg-[#007F53] text-white text-xs font-bold hover:bg-[#004D3B] transition cursor-pointer shadow-2xs"
+                  >
+                    Gửi
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* CUSTOM CONFIRM DELETE MODAL FOR GROUPS */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(confirmDeleteState?.isOpen)}
+        title={confirmDeleteState?.title}
+        subtitle={confirmDeleteState?.subtitle}
+        itemName={confirmDeleteState?.itemName}
+        itemTypeLabel={confirmDeleteState?.itemTypeLabel}
+        message={confirmDeleteState?.message}
+        isDeleting={isProcessingDelete}
+        onConfirm={async () => {
+          if (!confirmDeleteState) return;
+          setIsProcessingDelete(true);
+          try {
+            await confirmDeleteState.onConfirm();
+            setConfirmDeleteState(null);
+          } finally {
+            setIsProcessingDelete(false);
+          }
+        }}
+        onClose={() => setConfirmDeleteState(null)}
+      />
+    </main>
+  );
+}
