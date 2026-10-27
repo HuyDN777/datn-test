@@ -17,12 +17,6 @@ function claim(fileKey: string) {
 }
 
 export async function getUsableChatAttachmentUrl(
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   groupId: string, messageId: string, attachment: Attachment,
 ): Promise<string | null> {
   const viewerId = authStorage.getUser()?.id;
@@ -44,10 +38,28 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     return fresh && fresh.viewer === viewerId && fresh.path === signed.path
       && fresh.expires > Date.now() / 1000 ? next ?? null : null;
   } catch {
+    return null;
+  }
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+export function reuseChatAttachmentUrls<T extends Message>(incoming: T, previous: T | undefined, viewerId: string | undefined): T {
+  if (!viewerId || !previous?.attachments?.length || !incoming.attachments?.length
+      || previous.id !== incoming.id || previous.groupId !== incoming.groupId) return incoming;
+  const oldById = new Map(previous.attachments.filter(item => item.id).map(item => [item.id, item]));
+  const expiryFloor = Date.now() / 1000 + 15;
+  function keepCurrent(nextKey: string | undefined, oldKey: string | undefined) {
+    if (!nextKey || !oldKey || nextKey === oldKey) return nextKey;
+    const old = claim(oldKey);
+    const next = claim(nextKey);
+    return old && next && old.viewer === viewerId && next.viewer === viewerId
+      && old.path === next.path && old.thumbnail === next.thumbnail && old.expires > expiryFloor
+      ? oldKey : nextKey;
+  }
+  const attachments = incoming.attachments.map(item => {
+    const prior = oldById.get(item.id);
+    if (!prior) return item;
+    return { ...item, fileKey: keepCurrent(item.fileKey, prior.fileKey) ?? item.fileKey,
+      thumbnailKey: keepCurrent(item.thumbnailKey, prior.thumbnailKey) };
+  });
+  return { ...incoming, attachments };
+}
