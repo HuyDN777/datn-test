@@ -15,12 +15,6 @@ export const CHORE_ICONS: ChoreIconOption[] = [
     name: 'Cúp vàng',
     source: require('../../../assets/icons/chore_icon_trophy.png'),
   },
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   {
     key: 'calendar',
     name: 'Lịch sao',
@@ -40,10 +34,26 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     key: 'checklist',
     name: 'Đồng xu',
     source: require('../../../assets/icons/chore_icon_checklist_coin.png'),
+  },
+];
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+/**
+ * Lấy icon nhiệm vụ: nếu chore có icon hợp lệ thì trả về icon đó,
+ * nếu không thì tự động hash ổn định theo id hoặc title để random 1 trong 6 icon.
+ */
+export function resolveChoreIconSource(iconKey?: string | null, seed?: string | number): any {
+  if (iconKey) {
+    const found = CHORE_ICONS.find((item) => item.key === iconKey);
+    if (found) return found.source;
+  }
+
+  // Tự động random theo seed
+  const str = String(seed || 'chore-default');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  const index = Math.abs(hash) % CHORE_ICONS.length;
+  return CHORE_ICONS[index].source;
+}

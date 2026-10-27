@@ -327,12 +327,6 @@ export function ChildChoresScreen({ onBack }: Props) {
           <View style={styles.emptyContainer}>
             <Text style={{ fontSize: 36, marginBottom: 8 }}>⭐</Text>
             <Text style={[styles.emptyTitle, isDark && { color: themeColors.textPrimary }]}>Chưa có nhiệm vụ nào</Text>
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
             <Text style={[styles.emptySub, isDark && { color: themeColors.textSecondary }]}>
               Hãy nhắc bố mẹ giao thêm việc nhà để tích lũy tiền thưởng nhé!
             </Text>
@@ -685,10 +679,421 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                     setSelectedChoreDetail(null);
                     handleSubmitChore(chore);
                   }}
+                >
+                  <Text style={styles.detailConfirmBtnText}>Báo xong việc ✓</Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                style={[
+                  styles.detailConfirmBtn,
+                  {
+                    flex: 1,
+                    backgroundColor: isDark ? themeColors.surfaceSubtle : '#F1F5F9',
+                  },
+                ]}
+                onPress={() => setSelectedChoreDetail(null)}
+              >
+                <Text style={[styles.detailConfirmBtnText, { color: isDark ? themeColors.textPrimary : '#475569' }]}>
+                  Đóng
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: {
+    height: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    backgroundColor: '#FFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  headerLeftCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    paddingRight: 8,
+  },
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0FDF4',
+  },
+  headerTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A', flexShrink: 1 },
+  monthFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  monthFilterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '60%',
+    paddingBottom: 20,
+  },
+  modalTopBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  modalTopTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  modalCloseText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#00A86B',
+  },
+  monthOptionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  monthOptionRowActive: {
+    backgroundColor: '#F0FDF4',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+  },
+  monthOptionLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  monthOptionLabelActive: {
+    color: '#00A86B',
+    fontWeight: '800',
+  },
+  checkmarkIcon: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#00A86B',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFill,
+  },
+  scrollContent: { padding: 16, paddingBottom: 40 },
+  bannerContainer: {
+  width: '100%',
+  aspectRatio: 1024 / 341,
+  borderRadius: 22,
+  overflow: 'hidden',
+  marginBottom: 16,
+  shadowColor: '#059669',
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.15,
+  shadowRadius: 10,
+  elevation: 3,
+},
+  bannerImage: {
+  width: '100%',
+  height: '100%',
+},
+  kpiRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  backgroundColor: '#FFF',
+  borderRadius: 20,
+  padding: 12,
+  marginBottom: 16,
+  borderWidth: 1,
+  borderColor: '#E2E8F0',
+  shadowColor: '#0F172A',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.05,
+  shadowRadius: 8,
+  elevation: 2,
+},
+  kpiCard: {
+  flex: 1,
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 12,
+  paddingHorizontal: 6,
+},
+  kpiIconWrap: {
+  width: 48,
+  height: 48,
+  borderRadius: 14,
+  backgroundColor: '#F0FDF4',
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+  kpiIconImg: {
+  width: 40,
+  height: 40,
+},
+  kpiInfo: {
+  flex: 1,
+},
+  kpiLabel: {
+  fontSize: 12,
+  fontWeight: '600',
+  color: '#334155',
+  lineHeight: 16,
+  marginBottom: 3,
+},
+  kpiValueRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 4,
+},
+  kpiValue: {
+  fontSize: 18,
+  fontWeight: '900',
+},
+  kpiDivider: {
+  width: 1,
+  height: 44,
+  backgroundColor: '#E2E8F0',
+  marginHorizontal: 6,
+},
+  tabsRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  backgroundColor: '#F1F5F9',
+  borderRadius: 14,
+  padding: 3,
+  marginBottom: 16,
+  gap: 2,
+},
+  tabBtn: {
+  flex: 1,
+  paddingVertical: 7,
+  paddingHorizontal: 2,
+  borderRadius: 11,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+  tabBtnActive: {
+  backgroundColor: '#059669',
+  shadowColor: '#059669',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.2,
+  shadowRadius: 4,
+  elevation: 2,
+},
+  tabText: {
+  fontSize: 11.5,
+  fontWeight: '700',
+  color: '#64748B',
+  textAlign: 'center',
+},
+  tabTextActive: {
+  color: '#FFFFFF',
+},
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 50 },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#1E293B', marginBottom: 4 },
+  emptySub: { fontSize: 13, color: '#64748B', textAlign: 'center', paddingHorizontal: 30 },
+  choreCard: {
+  backgroundColor: '#FFF',
+  borderRadius: 16,
+  padding: 14,
+  borderWidth: 1,
+  borderColor: '#E2E8F0',
+  marginBottom: 12,
+},
+  choreHeader: { flexDirection: 'row', alignItems: 'center' },
+  choreIconImg: {
+  width: 46,
+  height: 46,
+  marginRight: 12,
+},
+  choreTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  choreDesc: { fontSize: 12, color: '#64748B', marginTop: 4, lineHeight: 17 },
+  choreReward: { fontSize: 15, fontWeight: '800', color: '#059669', textAlign: 'right' },
+  rewardCol: {
+  alignItems: 'flex-end',
+  justifyContent: 'center',
+  gap: 6,
+},
+  choreMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 6 },
+  choreMetaText: { fontSize: 11.5, color: '#64748B' },
+  rejectNotice: {
+  backgroundColor: '#FEF3C7',
+  padding: 8,
+  borderRadius: 8,
+  marginTop: 10,
+},
+  rejectNoticeText: { fontSize: 12, color: '#92400E', fontWeight: '500' },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 10 },
+  statusBadgeText: { fontSize: 11, fontWeight: '700' },
+  actionBtn: {
+  backgroundColor: '#059669',
+  paddingHorizontal: 12,
+  paddingVertical: 5.5,
+  borderRadius: 10,
+  flexDirection: 'row',
+  alignItems: 'center',
+},
+  actionBtnText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
+
+  /* Modal Chi tiết */
+  detailModalCard: {
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    width: '92%',
+    maxWidth: 420,
+    alignSelf: 'center',
+    padding: 22,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  detailHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    paddingRight: 6,
+  },
+  detailHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  detailHeaderSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  detailCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailAmountBox: {
+    marginVertical: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
+    alignItems: 'center',
+  },
+  detailAmountLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#15803D',
+    letterSpacing: 0.6,
+  },
+  detailAmountValue: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: '#15803D',
+    marginTop: 4,
+  },
+  detailContentGroup: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  detailItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  detailItemLabel: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  detailItemVal: {
+    fontSize: 13.5,
+    color: '#0F172A',
+    fontWeight: '700',
+  },
+  detailItemValBold: {
+    fontSize: 14.5,
+    color: '#0F172A',
+    fontWeight: '800',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  detailRejectNotice: {
+    backgroundColor: '#FEF3C7',
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  detailRejectNoticeText: {
+    fontSize: 13,
+    color: '#92400E',
+    fontWeight: '700',
+  },
+  detailConfirmBtn: {
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailConfirmBtnText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+});
