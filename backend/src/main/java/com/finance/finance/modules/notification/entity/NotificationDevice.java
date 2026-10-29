@@ -22,12 +22,6 @@ import java.util.UUID;
 @Getter
 @Setter
 @Builder
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 @NoArgsConstructor
 @AllArgsConstructor
 public class NotificationDevice {
@@ -54,9 +48,34 @@ public class NotificationDevice {
 
     @Column(name = "is_active", nullable = false)
     @Builder.Default
+    private Boolean isActive = true;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @Column(name = "last_used_at")
+    private LocalDateTime lastUsedAt;
+
+    @CreationTimestamp
+    @Column(name = "registered_at", nullable = false, updatable = false)
+    private LocalDateTime registeredAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Version
+    @Column(name = "version")
+    private Long version;
+
+    /**
+     * Update last used timestamp
+     */
+    public void updateLastUsed() {
+        this.lastUsedAt = LocalDateTime.now();
+    }
+
+    /**
+     * Deactivate device
+     */
+    public void deactivate() {
+        this.isActive = false;
     }
 }
