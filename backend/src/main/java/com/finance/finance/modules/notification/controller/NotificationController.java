@@ -61,12 +61,6 @@ public class NotificationController {
         responseBody.put("pagination", paginationMap);
 
         return ResponseEntity.ok(responseBody);
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     }
 
     /**
@@ -134,9 +128,84 @@ public class NotificationController {
         BulkActionResponse response = notificationService.markAllAsRead(user.getId());
 
         String message = String.format("Đã đánh dấu %d thông báo đã đọc", response.getMarkedCount());
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", response);
+        responseBody.put("message", message);
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * DELETE /api/v1/notifications/{id} - Delete notification
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> deleteNotification(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id
+    ) {
+        log.info("DELETE /api/v1/notifications/{} - user: {}", id, user.getId());
+
+        notificationService.deleteNotification(user.getId(), id);
+
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("message", "Thông báo đã được xóa");
+
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * DELETE /api/v1/notifications/clear-all - Clear all read notifications
+     */
+    @DeleteMapping("/clear-all")
+    public ResponseEntity<Map<String, Object>> clearAllRead(
+            @AuthenticationPrincipal User user
+    ) {
+        log.info("DELETE /api/v1/notifications/clear-all - user: {}", user.getId());
+
+        BulkActionResponse response = notificationService.clearAllRead(user.getId());
+
+        String message = String.format("Đã xóa %d thông báo đã đọc", response.getDeletedCount());
+        
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", response);
+        responseBody.put("message", message);
+
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * GET /api/v1/notifications/settings - Get current user notification settings
+     */
+    @GetMapping("/settings")
+    public ResponseEntity<Map<String, Object>> getNotificationSettings(@AuthenticationPrincipal User user) {
+        log.info("GET /api/v1/notifications/settings - user: {}", user.getId());
+        NotificationSettingsResponse settings = notificationService.getNotificationSettings(user.getId());
+
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", settings);
+        return ResponseEntity.ok(responseBody);
+    }
+
+    /**
+     * PUT /api/v1/notifications/settings - Update notification settings
+     */
+    @PutMapping("/settings")
+    public ResponseEntity<Map<String, Object>> updateNotificationSettings(
+            @AuthenticationPrincipal User user,
+            @RequestBody UpdateNotificationSettingsRequest request
+    ) {
+        log.info("PUT /api/v1/notifications/settings - user: {}", user.getId());
+        NotificationSettingsResponse updated = notificationService.updateNotificationSettings(user.getId(), request);
+
+        Map<String, Object> responseBody = new HashMap<>();
+        responseBody.put("success", true);
+        responseBody.put("data", updated);
+        responseBody.put("message", "Cập nhật cài đặt thông báo thành công");
+        return ResponseEntity.ok(responseBody);
     }
 }
