@@ -117,12 +117,6 @@ public class NotificationService {
                 .actionUrl(actionUrl)
                 .actionText(actionText)
                 .isRead(false)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                 .build();
         return notificationRepository.save(notification);
     }
@@ -252,8 +246,154 @@ public class NotificationService {
         notification.delete();
         notificationRepository.save(notification);
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        log.info("Notification deleted: {}", notificationId);
+    }
+
+    /**
+     * Clear all read notifications (soft delete)
+     */
+    @Transactional
+    public BulkActionResponse clearAllRead(UUID userId) {
+        log.info("Clearing all read notifications for user: {}", userId);
+
+        jdbc.execute("SET LOCAL finora.realtime_bulk = 'on'");
+        int deletedCount = notificationRepository.deleteAllReadByUserId(userId);
+
+        log.info("Cleared {} read notifications", deletedCount);
+
+        return BulkActionResponse.builder()
+                .deletedCount(deletedCount)
+                .build();
+    }
+
+    /**
+     * Tự động tính toán dữ liệu chi tiêu thực tế của Tuần trước (Thứ 2 -> Chủ nhật)
+     * và đối chiếu % tăng/giảm so với tuần liền kề trước đó để tạo/cập nhật thông báo Báo cáo tài chính tuần.
+     */
+    @Transactional
+    public void ensureWeeklyFinancialReportNotification(UUID userId) {
+        try {
+            UserNotificationSetting setting = userNotificationSettingRepository.findByUserId(userId).orElse(null);
+            if (setting != null && Boolean.FALSE.equals(setting.getWeeklyReportNotify())) {
+                return;
+            }
+
+            LocalDate today = LocalDate.now(ZONE_VN);
+            LocalDate thisWeekMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            LocalDate lastWeekMonday = thisWeekMonday.minusWeeks(1);
+            LocalDate lastWeekSunday = thisWeekMonday.minusDays(1);
+            LocalDate twoWeeksAgoMonday = lastWeekMonday.minusWeeks(1);
+            LocalDate twoWeeksAgoSunday = lastWeekMonday.minusDays(1);
+
+            String actionUrl = String.format("/reports?period=last_week&from=%s&to=%s", lastWeekMonday, lastWeekSunday);
+            String dataJson = String.format("{\"periodPreset\":\"LAST_WEEK\",\"fromDate\":\"%s\",\"toDate\":\"%s\"}", lastWeekMonday, lastWeekSunday);
+            String title = "📊 Báo cáo tài chính tuần của bạn đã sẵn sàng!";
+
+            // Tính tổng chi tiêu thực tế từ bảng transactions của user
+            Page<Transaction> twoWeeksTxsPage = transactionRepository.findByUserIdAndDateRange(
+                    userId, twoWeeksAgoMonday, lastWeekSunday, PageRequest.of(0, 2000)
+            );
+            List<Transaction> userExpenses = twoWeeksTxsPage.getContent().stream()
+                    .filter(t -> t.getDeletedAt() == null
+                            && !t.isExcludedFromReport()
+                            && t.getType() == TransactionType.EXPENSE
+                            && t.getOccurredDate() != null)
+                    .toList();
+
+            BigDecimal lastWeekSpent = userExpenses.stream()
+                    .filter(t -> !t.getOccurredDate().isBefore(lastWeekMonday) && !t.getOccurredDate().isAfter(lastWeekSunday))
+                    .map(t -> t.getBaseAmount() != null ? t.getBaseAmount() : (t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal prevWeekSpent = userExpenses.stream()
+                    .filter(t -> !t.getOccurredDate().isBefore(twoWeeksAgoMonday) && !t.getOccurredDate().isAfter(twoWeeksAgoSunday))
+                    .map(t -> t.getBaseAmount() != null ? t.getBaseAmount() : (t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            NumberFormat vndFormat = NumberFormat.getInstance(LOCALE_VN);
+            vndFormat.setMaximumFractionDigits(0);
+            String formattedSpent = vndFormat.format(lastWeekSpent.setScale(0, RoundingMode.HALF_UP)) + "đ";
+
+            String comparisonText;
+            if (prevWeekSpent.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal diff = lastWeekSpent.subtract(prevWeekSpent);
+                int pct = diff.abs()
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(prevWeekSpent, 0, RoundingMode.HALF_UP)
+                        .intValue();
+                if (diff.compareTo(BigDecimal.ZERO) < 0) {
+                    comparisonText = String.format(", giảm %d%% so với tuần trước", pct);
+                } else if (diff.compareTo(BigDecimal.ZERO) > 0) {
+                    comparisonText = String.format(", tăng %d%% so với tuần trước", pct);
+                } else {
+                    comparisonText = ", giữ nguyên mức chi so với tuần trước";
+                }
+            } else if (lastWeekSpent.compareTo(BigDecimal.ZERO) > 0) {
+                comparisonText = " trong tuần vừa qua";
+            } else {
+                comparisonText = " (tuần qua chưa phát sinh khoản chi tiêu nào)";
+            }
+
+            String body = String.format("Tuần qua bạn đã chi %s%s. Xem ngay báo cáo nhé!", formattedSpent, comparisonText);
+
+            // Kiểm tra xem đã có thông báo WEEKLY_SUMMARY của kỳ tuần trước này chưa
+            Page<Notification> existingWeeklyPage = notificationRepository.findByUserIdWithFilters(
+                    userId, null, NotificationType.WEEKLY_SUMMARY, null, PageRequest.of(0, 10)
+            );
+            Notification existingForThisWeek = existingWeeklyPage.getContent().stream()
+                    .filter(n -> actionUrl.equals(n.getActionUrl()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (existingForThisWeek != null) {
+                // Cập nhật lại nội dung nếu số liệu giao dịch tuần trước có thay đổi
+                if (!body.equals(existingForThisWeek.getBody()) || !title.equals(existingForThisWeek.getTitle())) {
+                    existingForThisWeek.setTitle(title);
+                    existingForThisWeek.setBody(body);
+                    existingForThisWeek.setData(dataJson);
+                    existingForThisWeek.setActionText("Xem ngay");
+                    notificationRepository.save(existingForThisWeek);
+                }
+            } else {
+                inbox.write(new com.finance.finance.modules.notification.engine.NotificationInbox.Draft(
+                        userId,NotificationType.WEEKLY_SUMMARY,NotificationPriority.NORMAL,title,body,
+                        actionUrl,"Xem ngay",dataJson,"WEEKLY_REPORT:" + lastWeekMonday),null);
+            }
+        } catch (Exception e) {
+            log.warn("Không thể tự động đồng bộ thông báo báo cáo tuần cho user {}: {}", userId, e.getMessage());
+        }
+    }
+
+    /**
+     * Convert Notification entity to NotificationResponse DTO
+     */
+    private NotificationResponse toResponse(Notification notification) {
+        Map<String, Object> dataMap = parseData(notification.getData());
+
+        return NotificationResponse.builder()
+                .id(notification.getId())
+                .type(notification.getType())
+                .priority(notification.getPriority())
+                .title(notification.getTitle())
+                .body(notification.getBody())
+                .iconUrl(notification.getIconUrl())
+                .actionUrl(notification.getActionUrl())
+                .actionText(notification.getActionText())
+                .data(dataMap)
+                .isRead(notification.getIsRead())
+                .readAt(notification.getReadAt())
+                .createdAt(notification.getCreatedAt())
+                .build();
+    }
+
+    private Map<String, Object> parseData(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            var data = objectMapper.readValue(raw,
+                    new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+            return data == null || data.isEmpty() ? null : data;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            return null;
+        }
     }
 }
