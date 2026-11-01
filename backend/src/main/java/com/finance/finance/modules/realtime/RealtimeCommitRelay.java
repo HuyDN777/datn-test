@@ -36,12 +36,6 @@ final class RealtimeCommitRelay {
         this.meters=meters;
     }
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @PostConstruct void gauges() {
         var registry=meters.getIfAvailable();
         if (registry!=null) registry.gauge("finora.realtime.postgres.queue.utilization",this,RealtimeCommitRelay::queueUtilization);
@@ -82,9 +76,52 @@ final class RealtimeCommitRelay {
                             if (batch.size()==BATCH) {
                                 dispatcher.accept(batch);
                                 batch=new ArrayList<>(BATCH);
+                            }
+                        }
+                        if (!batch.isEmpty()) dispatcher.accept(batch);
+                    }
+                } finally {
+                    listening=false;
+                    statement.execute("UNLISTEN finora_realtime_v1");
+                }
+            } catch (SQLException | RuntimeException ex) {
+                if (!running) break;
+                dispatcher.count("finora.realtime.relay.errors","connection",1);
+                try { Thread.sleep(1000); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+        }
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private RealtimeDispatcher.Signal decode(String payload) {
+        try {
+            if (payload==null || payload.length()>180) throw new IllegalArgumentException();
+            var fields=payload.split("\\|",-1);
+            if (fields.length!=4) throw new IllegalArgumentException();
+            Type type=Type.valueOf(fields[0]);
+            UUID scope=UUID.fromString(fields[1]);
+            UUID resource=fields[2].isEmpty()?null:UUID.fromString(fields[2]);
+            UUID target=fields[3].isEmpty()?null:UUID.fromString(fields[3]);
+            return switch (type) {
+                case MESSAGE_CREATED, MESSAGE_UPDATED, MESSAGE_DELETED, MESSAGE_RECALLED, REACTION_UPDATED,
+                     CHAT_READ_UPDATED, GROUP_MEMBERSHIP_UPDATED, GROUP_ACCESS_REVOKED,
+                     NOTIFICATION_CREATED, NOTIFICATION_READ_UPDATED, NOTIFICATION_DELETED,
+                     NOTIFICATION_BULK_UPDATED -> RealtimeDispatcher.Signal.of(type,scope,resource,target,null);
+                default -> throw new IllegalArgumentException();
+            };
+        } catch (IllegalArgumentException ex) {
+            dispatcher.count("finora.realtime.dropped","malformed_signal",1);
+            return null;
+        }
+    }
+
+    @PreDestroy
+    synchronized void stop() {
+        running=false;
+        if (worker!=null) {
+            worker.interrupt();
+            try { worker.join(1500); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        }
     }
 }
