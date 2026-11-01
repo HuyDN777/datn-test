@@ -5,12 +5,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
 @Data
 @Builder
@@ -19,9 +13,13 @@ import lombok.NoArgsConstructor;
 public class SendFeedbackRequest {
 
     @NotBlank(message = "Tiêu đề phản hồi không được để trống")
+    private String title;
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
-    }
+    @NotBlank(message = "Nội dung phản hồi không được để trống")
+    private String content;
+
+    private String category; // BUG, FEATURE, QUESTION, OTHER
+
+    private String priority; // LOW, MEDIUM, HIGH
 }
+
