@@ -16,12 +16,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/banks")
 @RequiredArgsConstructor
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 public class BankController {
 
     private final BankService bankService;
@@ -42,4 +36,25 @@ public class BankController {
         return ResponseEntity.ok(response);
     }
 
-// [WIP] Can ra soat lai phan xu ly du lieu
+    /**
+     * GET /api/v1/banks/{id} - Get bank by ID
+     */
+    @GetMapping("/{id}")
+    public ResponseEntity<Map<String, Object>> getBankById(@PathVariable UUID id) {
+        log.info("Fetching bank by id: {}", id);
+        
+        return bankService.getBankById(id)
+                .map(bank -> {
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("success", true);
+                    response.put("data", bank);
+                    return ResponseEntity.ok(response);
+                })
+                .orElseGet(() -> {
+                    Map<String, Object> response = new HashMap<>();
+                    response.put("success", false);
+                    response.put("message", "Bank not found");
+                    return ResponseEntity.notFound().build();
+                });
+    }
+}
