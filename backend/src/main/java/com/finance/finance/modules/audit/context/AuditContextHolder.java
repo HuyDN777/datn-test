@@ -19,12 +19,6 @@ public final class AuditContextHolder {
     public static void set(AuditContext context) {
         if (context == null) {
             clear();
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             return;
         }
         HOLDER.set(context);
@@ -48,9 +42,31 @@ public final class AuditContextHolder {
         HOLDER.remove();
         MDC.remove(MDC_REQUEST_ID);
         MDC.remove(MDC_CORRELATION_ID);
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    /**
+     * Propagates AuditContext and MDC safely across @Async boundaries without leaking across threads.
+     */
+    public static TaskDecorator taskDecorator() {
+        return runnable -> {
+            AuditContext captured = get();
+            return () -> {
+                AuditContext previous = get();
+                try {
+                    if (captured != null) {
+                        set(captured);
+                    } else {
+                        clear();
+                    }
+                    runnable.run();
+                } finally {
+                    if (previous != null) {
+                        set(previous);
+                    } else {
+                        clear();
+                    }
+                }
+            };
+        };
     }
 }
