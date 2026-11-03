@@ -18,12 +18,6 @@ import java.time.Instant;
 @Component
 @Order(1)
 @RequiredArgsConstructor
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 @Slf4j
 public class SuperAdminInitializer implements CommandLineRunner {
 
@@ -46,9 +40,30 @@ public class SuperAdminInitializer implements CommandLineRunner {
         jdbc.execute("SELECT pg_advisory_xact_lock(49281123061401)");
         if (userRepository.existsBySystemRoleAndDeletedAtIsNull(SystemRole.ADMIN)) {
             return;
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        }
+        if (adminUsername.isBlank() || adminEmail.isBlank() || adminPassword.length() < 12
+                || adminPassword.isBlank()) {
+            throw new IllegalStateException("Initial admin requires SUPER_ADMIN_USER, SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD (minimum 12 characters)");
+        }
+        if (userRepository.findByEmail(adminEmail).isPresent() || userRepository.findByUsername(adminUsername).isPresent()) {
+            throw new IllegalStateException("Initial admin identity is already in use");
+        }
+        User adminUser = User.builder()
+                        .username(adminUsername)
+                        .email(adminEmail)
+                        .fullName("Hệ Thống Admin")
+                        .passwordHash(passwordEncoder.encode(adminPassword))
+                        .systemRole(SystemRole.ADMIN)
+                        .subscriptionTier(SubscriptionTier.FREE)
+                        .userStatus(UserStatus.ACTIVE)
+                        .preferredCurrency("VND")
+                        .language("vi-VN")
+                        .timezone("Asia/Ho_Chi_Minh")
+                        .emailVerified(true)
+                        .emailVerifiedAt(Instant.now())
+                        .failedLoginAttempts(0)
+                        .build();
+        userRepository.save(adminUser);
+        log.info("Initial administrator created");
     }
 }

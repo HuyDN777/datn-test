@@ -18,12 +18,6 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.Map;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,9 +40,29 @@ public class AdminMutationAuditConfig implements WebMvcConfigurer {
                     return;
                 }
                 Object attributes = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+                Map<?, ?> variables = attributes instanceof Map<?, ?> map ? map : Map.of();
+                UUID subject = uuid(variables.get("userId"));
+                UUID resource = variables.values().stream().map(AdminMutationAuditConfig::uuid)
+                        .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                audit.record(AuditEventRequest.builder().eventType(AuditEventType.ADMIN_RESOURCE_MUTATION)
+                        .outcome(response.getStatus() == 401 || response.getStatus() == 403
+                                ? AuditOutcome.DENIED : AuditOutcome.FAILURE)
+                        .resourceType(method.getMethod().getName()).resourceId(resource)
+                        .subjectUserId(subject).source(AuditSource.ADMIN_PORTAL)
+                        .reasonCode("HTTP_" + (exception != null && response.getStatus() < 400
+                                ? 500 : response.getStatus())).build());
+            }
+        }).addPathPatterns("/api/v1/admin/**");
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private static UUID uuid(Object value) {
+        if (value instanceof String text) {
+            try {
+                return UUID.fromString(text);
+            } catch (IllegalArgumentException ignored) {
+                // Malformed route parameters need no audit resource ID.
+            }
+        }
+        return null;
     }
 }
