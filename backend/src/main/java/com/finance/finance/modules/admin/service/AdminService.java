@@ -305,12 +305,6 @@ public class AdminService {
 
         category.setName(request.getName().trim());
         if (request.getCode() != null && !request.getCode().isBlank()) {
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             category.setCode(request.getCode().trim());
         }
         if (request.getKind() != null) {
@@ -640,9 +634,393 @@ public class AdminService {
 
     private User lockUser(UUID id) {
         return userRepository.lockActiveRecord(id).orElseThrow(() ->
+                new IllegalArgumentException("User not found"));
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    private void requireManageableUser(User user) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (user.isAdmin() || (auth != null && auth.getPrincipal() instanceof User actor
+                && actor.getId().equals(user.getId()))) {
+            denyUserMutation("PROTECTED_ADMIN_ACCOUNT");
+        }
+    }
+
+    private void denyUserMutation(String reason) {
+        throw new com.finance.finance.common.exception.BusinessException(
+                "Không thể thực hiện thao tác với trạng thái tài khoản này",
+                reason, org.springframework.http.HttpStatus.FORBIDDEN);
+    }
+
+    private void changeStatus(User user, UserStatus status) {
+        user.setUserStatus(status);
+        revokeSessions(user);
+        if (status == UserStatus.ACTIVE) {
+            user.setLockedUntil(null);
+            user.setFailedLoginAttempts(0);
+        }
+    }
+
+    private void revokeSessions(User user) {
+        user.setSessionVersion(user.getSessionVersion() + 1);
+        refreshTokenRepository.revokeAllByUserId(user.getId(), Instant.now());
+    }
+
+    private void auditStatusChange(User user, UserStatus previous, String reason) {
+        var event = user.getUserStatus() == UserStatus.ACTIVE
+                ? AuditEventType.ADMIN_USER_REACTIVATED : AuditEventType.ADMIN_USER_SUSPENDED;
+        systemAuditService.record(AuditEventRequest.builder().eventType(event)
+                .source(AuditSource.ADMIN_PORTAL).resourceType("USER").resourceId(user.getId())
+                .subjectUserId(user.getId()).reasonCode(reason)
+                .oldValues(Map.of("userStatus", previous.name()))
+                .newValues(Map.of("userStatus", user.getUserStatus().name())).build());
+    }
+
+    private void auditMutation(String action, String resource, UUID id, UUID subject, Map<String, Object> metadata) {
+        systemAuditService.record(AuditEventRequest.builder().eventType(AuditEventType.ADMIN_RESOURCE_MUTATION)
+                .source(AuditSource.ADMIN_PORTAL).resourceType(resource).resourceId(id)
+                .subjectUserId(subject).reasonCode(action).metadata(metadata).build());
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AdminPage<com.finance.finance.modules.admin.dto.response.AdminAuditLogItem> listAuditLogs(
+            String search, String action, String targetEntity, AdminPaging page) {
+        return adminReads.legacyAudit(search, action, targetEntity, page);
+    }
+
+    // 10. Giám sát Hệ thống (System Health & Infrastructure Monitor) - THẬT 100%
+    public com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse getSystemHealth() {
+        // 1. JVM Memory thật
+        MemoryMXBean memoryBean = ManagementFactory.getMemoryMXBean();
+        long heapUsed = memoryBean.getHeapMemoryUsage().getUsed() / (1024 * 1024);
+        long heapMaxBytes = memoryBean.getHeapMemoryUsage().getMax();
+        Long heapMax = heapMaxBytes > 0 ? heapMaxBytes / (1024 * 1024) : null;
+        long heapCommitted = memoryBean.getHeapMemoryUsage().getCommitted() / (1024 * 1024);
+        Double heapPercent = heapMaxBytes > 0
+                ? Math.round((double) memoryBean.getHeapMemoryUsage().getUsed() / heapMaxBytes * 1000.0) / 10.0 : null;
+        long nonHeapUsed = memoryBean.getNonHeapMemoryUsage().getUsed() / (1024 * 1024);
+
+        // 2. CPU & Threading thật
+        java.lang.management.ThreadMXBean threadBean = ManagementFactory.getThreadMXBean();
+        int activeThreads = threadBean.getThreadCount();
+        int peakThreads = threadBean.getPeakThreadCount();
+        int availableProcessors = Runtime.getRuntime().availableProcessors();
+        long loadedClasses = ManagementFactory.getClassLoadingMXBean().getLoadedClassCount();
+
+        java.lang.management.OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
+        double systemLoad = osBean.getSystemLoadAverage();
+
+        var infrastructure = serviceHealth.snapshot();
+        var postgres = infrastructure.services().stream().filter(s -> "POSTGRESQL".equals(s.name()))
+                .findFirst().orElseThrow();
+        String dbStatus = "UP".equals(postgres.status()) ? "CONNECTED" : postgres.status();
+        double processLoad = osBean instanceof com.sun.management.OperatingSystemMXBean cpu
+                ? cpu.getProcessCpuLoad() : -1;
+        double systemCpuLoad = osBean instanceof com.sun.management.OperatingSystemMXBean cpu
+                ? cpu.getCpuLoad() : -1;
+        Long sysTotalMB = null;
+        Long sysUsedMB = null;
+        Double sysUsagePct = null;
+        if (osBean instanceof com.sun.management.OperatingSystemMXBean sunOs) {
+            long totalMem = sunOs.getTotalMemorySize();
+            long freeMem = sunOs.getFreeMemorySize();
+            if (totalMem > 0) {
+                sysTotalMB = totalMem / (1024 * 1024);
+                sysUsedMB = Math.max(0L, totalMem - freeMem) / (1024 * 1024);
+                sysUsagePct = Math.round((double) (totalMem - freeMem) / totalMem * 1000.0) / 10.0;
+            }
+        }
+        var collectors = ManagementFactory.getGarbageCollectorMXBeans().stream()
+                .map(gc -> new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.GcInfo(
+                        gc.getName(), gc.getCollectionCount() < 0 ? null : gc.getCollectionCount(),
+                        gc.getCollectionTime() < 0 ? null : gc.getCollectionTime())).toList();
+
+        // 4. Ổ cứng (Disk Space) máy chủ thật
+        java.io.File rootDrive = new java.io.File(".");
+        long totalBytes = rootDrive.getTotalSpace();
+        long freeBytes = rootDrive.getFreeSpace();
+        long totalSpace = totalBytes / (1024 * 1024 * 1024);
+        long freeSpace = freeBytes / (1024 * 1024 * 1024);
+        long usableSpace = rootDrive.getUsableSpace() / (1024 * 1024 * 1024);
+        Double diskUsagePercent = totalBytes > 0
+                ? Math.round((double) (totalBytes - freeBytes) / totalBytes * 1000.0) / 10.0 : null;
+
+        // 5. Uptime thật của Spring Boot Application
+        long uptimeMillis = ManagementFactory.getRuntimeMXBean().getUptime();
+        long startTimeMillis = ManagementFactory.getRuntimeMXBean().getStartTime();
+        String startTimeFormatted = Instant.ofEpochMilli(startTimeMillis).atZone(ZONE_VN).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+
+        var pool = dataSource instanceof com.zaxxer.hikari.HikariDataSource hikari ? hikari : null;
+        var poolMetrics = pool == null ? null : pool.getHikariPoolMXBean();
+
+        // 6. Thống kê lưu lượng & tỷ lệ lỗi 24h thật từ ops.service_request_metrics
+        var hourlyTraffic = buildHourlyTraffic24h();
+        long totalReq24h = hourlyTraffic.stream().mapToLong(
+                com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.HourlyTrafficPoint::requests).sum();
+        long failedReq24h = hourlyTraffic.stream().mapToLong(
+                com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.HourlyTrafficPoint::failed).sum();
+        Double errorRate24h = totalReq24h > 0
+                ? Math.round((failedReq24h * 10000.0) / totalReq24h) / 100.0
+                : 0.0;
+
+        Double avgLatency24h = null;
+        try {
+            Double dbAvgMs = jdbc.queryForObject("""
+                    SELECT avg(duration_ms) FROM ops.service_request_metrics
+                    WHERE started_at >= NOW() - INTERVAL '24 hours' AND outcome <> 'REJECTED'
+                    """, Double.class);
+            if (dbAvgMs != null) {
+                avgLatency24h = Math.round(dbAvgMs * 10.0) / 10.0;
+            }
+        } catch (Exception ignored) {}
+        if (avgLatency24h == null) {
+            var probeLatencies = infrastructure.services().stream()
+                    .map(com.finance.finance.modules.admin.monitoring.ServiceHealthMonitor.ServiceResult::latencyMs)
+                    .filter(Objects::nonNull)
+                    .mapToLong(Long::longValue)
+                    .toArray();
+            if (probeLatencies.length > 0) {
+                double sum = 0;
+                for (long l : probeLatencies) sum += l;
+                avgLatency24h = Math.round((sum / probeLatencies.length) * 10.0) / 10.0;
+            }
+        }
+
+        Map<String, Double> serviceErrorRates = computeServiceErrorRates24h(infrastructure);
+        var recentEvents = buildRecentSystemEvents(infrastructure);
+        var perfHistory = systemMetricsSampler != null
+                ? systemMetricsSampler.history()
+                : List.<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.PerformanceSample>of();
+
+        return com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.builder()
+                .status(infrastructure.status())
+                .serviceHealth(infrastructure)
+                .garbageCollectors(collectors)
+                .uptimeSeconds(uptimeMillis / 1000)
+                .startTime(startTimeFormatted)
+                .hourlyTraffic(hourlyTraffic)
+                .performanceHistory(perfHistory)
+                .traffic24h(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.TrafficSummary(
+                        totalReq24h, failedReq24h, errorRate24h, avgLatency24h))
+                .serviceErrorRates24h(serviceErrorRates)
+                .recentEvents(recentEvents)
+                .memory(com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.MemoryInfo.builder()
+                        .heapUsedMB(heapUsed)
+                        .heapMaxMB(heapMax)
+                        .heapCommittedMB(heapCommitted)
+                        .heapUsagePercent(heapPercent)
+                        .nonHeapUsedMB(nonHeapUsed)
+                        .systemTotalMB(sysTotalMB)
+                        .systemUsedMB(sysUsedMB)
+                        .systemUsagePercent(sysUsagePct)
+                        .build())
+                .cpu(com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.CpuInfo.builder()
+                        .availableProcessors(availableProcessors)
+                        .processCpuPercent(processLoad < 0 ? null : Math.round(processLoad * 1000.0) / 10.0)
+                        .systemCpuPercent(systemCpuLoad < 0 ? null : Math.round(systemCpuLoad * 1000.0) / 10.0)
+                        .systemLoadAverage(systemLoad >= 0 ? Math.round(systemLoad * 10.0) / 10.0 : null)
+                        .activeThreadCount(activeThreads)
+                        .peakThreadCount(peakThreads)
+                        .totalLoadedClasses(loadedClasses)
+                        .build())
+                .database(com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.DatabaseHealthInfo.builder()
+                        .status(dbStatus)
+                        .pingTimeMs(postgres.latencyMs())
+                        .activeConnections(poolMetrics == null ? null : poolMetrics.getActiveConnections())
+                        .idleConnections(poolMetrics == null ? null : poolMetrics.getIdleConnections())
+                        .pendingConnections(poolMetrics == null ? null : poolMetrics.getThreadsAwaitingConnection())
+                        .maxPoolSize(pool == null ? null : pool.getMaximumPoolSize())
+                        .build())
+                .disk(com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.DiskInfo.builder()
+                        .totalSpaceGB(totalSpace)
+                        .freeSpaceGB(freeSpace)
+                        .usableSpaceGB(usableSpace)
+                        .diskUsagePercent(diskUsagePercent)
+                        .build())
+                .runtime(Map.of(
+                        "javaVersion", System.getProperty("java.version"),
+                        "javaVendor", System.getProperty("java.vendor"),
+                        "osName", System.getProperty("os.name"),
+                        "osArch", System.getProperty("os.arch"),
+                        "timezone", ZONE_VN.getId()
+                ))
+                .build();
+    }
+
+    private List<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.HourlyTrafficPoint> buildHourlyTraffic24h() {
+        Map<String, long[]> buckets = new LinkedHashMap<>();
+        Map<String, Double> avgLatencies = new HashMap<>();
+        ZonedDateTime nowHour = ZonedDateTime.now(ZONE_VN).truncatedTo(ChronoUnit.HOURS);
+        DateTimeFormatter hourFmt = DateTimeFormatter.ofPattern("HH:00");
+        DateTimeFormatter keyFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH");
+
+        List<ZonedDateTime> hours = new ArrayList<>(24);
+        for (int i = 23; i >= 0; i--) {
+            ZonedDateTime slot = nowHour.minusHours(i);
+            hours.add(slot);
+            buckets.put(slot.format(keyFmt), new long[]{0L, 0L});
+        }
+
+        try {
+            var rows = jdbc.queryForList("""
+                    SELECT to_char(date_trunc('hour', started_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD HH24') AS bucket,
+                           count(*) AS reqs,
+                           count(*) FILTER (WHERE outcome = 'FAILED') AS failed,
+                           avg(duration_ms) FILTER (WHERE outcome <> 'REJECTED') AS avg_ms
+                    FROM ops.service_request_metrics
+                    WHERE started_at >= NOW() - INTERVAL '24 hours'
+                    GROUP BY 1
+                    ORDER BY 1
+                    """);
+            for (var row : rows) {
+                String key = Objects.toString(row.get("bucket"), "");
+                if (buckets.containsKey(key)) {
+                    long reqs = row.get("reqs") instanceof Number n ? n.longValue() : 0L;
+                    long failed = row.get("failed") instanceof Number n ? n.longValue() : 0L;
+                    buckets.put(key, new long[]{reqs, failed});
+                    if (row.get("avg_ms") instanceof Number n) {
+                        avgLatencies.put(key, Math.round(n.doubleValue() * 10.0) / 10.0);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        List<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.HourlyTrafficPoint> result = new ArrayList<>(24);
+        for (ZonedDateTime slot : hours) {
+            String key = slot.format(keyFmt);
+            long[] counts = buckets.get(key);
+            result.add(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.HourlyTrafficPoint(
+                    slot.format(hourFmt), counts[0], counts[1], avgLatencies.get(key)));
+        }
+        return result;
+    }
+
+    private Map<String, Double> computeServiceErrorRates24h(
+            com.finance.finance.modules.admin.monitoring.ServiceHealthMonitor.Snapshot infrastructure) {
+        Map<String, Double> rates = new LinkedHashMap<>();
+        for (var svc : infrastructure.services()) {
+            rates.put(svc.name(), "UP".equals(svc.status()) ? 0.0 : null);
+        }
+        try {
+            var rows = jdbc.queryForList("""
+                    SELECT CASE
+                             WHEN operation IN ('OCR_SCAN', 'OCR_TRANSACTION') THEN 'OCR'
+                             ELSE 'FINAI'
+                           END AS svc,
+                           count(*) AS total,
+                           count(*) FILTER (WHERE outcome = 'FAILED') AS failed
+                    FROM ops.service_request_metrics
+                    WHERE started_at >= NOW() - INTERVAL '24 hours'
+                    GROUP BY 1
+                    """);
+            for (var row : rows) {
+                String svc = Objects.toString(row.get("svc"), "");
+                long total = row.get("total") instanceof Number n ? n.longValue() : 0L;
+                long failed = row.get("failed") instanceof Number n ? n.longValue() : 0L;
+                if (total > 0) {
+                    rates.put(svc, Math.round((failed * 10000.0) / total) / 100.0);
+                }
+            }
+        } catch (Exception ignored) {}
+        return rates;
+    }
+
+    private List<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem> buildRecentSystemEvents(
+            com.finance.finance.modules.admin.monitoring.ServiceHealthMonitor.Snapshot infrastructure) {
+        List<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem> events = new ArrayList<>();
+        DateTimeFormatter tsFmt = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+        String checkedLabel = infrastructure.checkedAt().atZone(ZONE_VN).format(tsFmt);
+
+        for (var svc : infrastructure.services()) {
+            if ("DOWN".equals(svc.status()) || "DEGRADED".equals(svc.status())) {
+                String ts = svc.checkedAt().atZone(ZONE_VN).format(tsFmt);
+                events.add(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem(
+                        "ERROR",
+                        "Dịch vụ " + svc.name() + " gặp sự cố (" + (svc.errorCode() != null ? svc.errorCode() : svc.status()) + ")",
+                        ts));
+            }
+        }
+
+        try {
+            var errRows = jdbc.queryForList("""
+                    SELECT operation, error_code, started_at
+                    FROM ops.service_request_metrics
+                    WHERE outcome = 'FAILED' AND started_at >= NOW() - INTERVAL '24 hours'
+                    ORDER BY started_at DESC
+                    LIMIT 3
+                    """);
+            for (var row : errRows) {
+                String op = Objects.toString(row.get("operation"), "REQUEST");
+                String code = Objects.toString(row.get("error_code"), "ERROR");
+                Object started = row.get("started_at");
+                String ts = started instanceof java.sql.Timestamp t
+                        ? t.toInstant().atZone(ZONE_VN).format(tsFmt)
+                        : (started instanceof OffsetDateTime o ? o.atZoneSameInstant(ZONE_VN).format(tsFmt) : checkedLabel);
+                events.add(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem(
+                        "WARN", "Lỗi xử lý " + op + " (" + code + ")", ts));
+            }
+        } catch (Exception ignored) {}
+
+        if ("UP".equals(infrastructure.status())) {
+            events.add(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem(
+                    "INFO", "Kiểm tra sức khỏe hệ thống (Health Check) thành công", checkedLabel));
+        }
+        for (var svc : infrastructure.services()) {
+            if ("UP".equals(svc.status()) && List.of("BACKEND", "POSTGRESQL", "FINAI", "OCR").contains(svc.name())) {
+                String label = switch (svc.name()) {
+                    case "BACKEND" -> "Dịch vụ Spring Boot đã phản hồi ổn định";
+                    case "POSTGRESQL" -> "Kết nối PostgreSQL bình thường";
+                    case "FINAI" -> "FinAI Service sẵn sàng phản hồi";
+                    case "OCR" -> "OCR Pipeline hoạt động bình thường";
+                    default -> svc.name() + " ổn định";
+                };
+                events.add(new com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse.SystemEventItem(
+                        "INFO", label, svc.checkedAt().atZone(ZONE_VN).format(tsFmt)));
+            }
+        }
+        return events.stream().limit(6).toList();
+    }
+
+    // 11. Cấu hình Hệ thống (System Settings) - LƯU VÀO DATABASE THẬT
+    @Transactional(readOnly = true)
+    public List<com.finance.finance.modules.admin.dto.response.SystemSettingItem> listSettings(String group) {
+        var keys = Arrays.stream(AdminSettingDefinition.values()).map(Enum::name).toList();
+        return systemSettingRepository.findAllById(keys).stream()
+                .filter(s -> group == null || group.isBlank() || group.trim().equalsIgnoreCase(s.getGroup()))
+                .map(this::settingItem).sorted(Comparator.comparing(
+                        com.finance.finance.modules.admin.dto.response.SystemSettingItem::getKey)).toList();
+    }
+
+    @Transactional
+    public com.finance.finance.modules.admin.dto.response.SystemSettingItem updateSetting(String key, String value) {
+        var definition = AdminSettingDefinition.lookup(key);
+        if (definition == null) throw new IllegalArgumentException("Cấu hình không được phép chỉnh sửa");
+        String normalized = definition.normalize(value);
+        var setting = systemSettingRepository.findById(key)
+                .orElseThrow(() -> new IllegalArgumentException("Cấu hình chưa được khởi tạo"));
+        if (!Objects.equals(setting.getValue(), normalized)) {
+            setting.setValue(normalized);
+            setting = systemSettingRepository.saveAndFlush(setting);
+            auditMutation("SETTINGS_UPDATE", "SYSTEM_SETTING", null, null, Map.of("settingKey", key));
+        }
+        return settingItem(setting);
+    }
+
+    private com.finance.finance.modules.admin.dto.response.SystemSettingItem settingItem(
+            com.finance.finance.modules.admin.entity.SystemSetting setting) {
+        var definition = AdminSettingDefinition.valueOf(setting.getKey());
+        return com.finance.finance.modules.admin.dto.response.SystemSettingItem.builder()
+                .key(setting.getKey()).value(setting.getValue()).group(setting.getGroup())
+                .description(setting.getDescription()).updatedAt(setting.getUpdatedAt())
+                .editable(definition.editable).type(definition.type).min(definition.min).max(definition.max)
+                .applies(definition.editable ? "IMMEDIATE" : "READ_ONLY").effect(definition.effect).build();
+    }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public AdminPage<com.finance.finance.modules.admin.dto.response.AdminAiSessionItem> listAiSessions(String search, AdminPaging page) {
+        return adminReads.aiSessions(search, page);
+    }
+
+    public Object getAiAdminStats() {
+        return aiAnalyticsClient.get("/api/ai/admin/stats", null, java.util.Map.of());
     }
 }
