@@ -15,12 +15,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.UUID;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
 @RestController
 @RequestMapping("/api/v1/admin/system-audit")
@@ -39,9 +33,26 @@ public class SystemAuditAdminController {
         UUID adminId = extractAdminId(authentication);
         String password = body != null ? body.get("password") : null;
         return ResponseEntity.ok(viewerService.unlock(adminId, password));
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @GetMapping("/logs")
+    public ResponseEntity<Page<SystemAuditViewItem>> listLogs(
+            Authentication authentication,
+            @RequestHeader(value = HEADER_UNLOCK_TOKEN, required = false) String unlockToken,
+            @RequestParam(value = "category", required = false) AuditCategory category,
+            @RequestParam(value = "outcome", required = false) AuditOutcome outcome,
+            @RequestParam(value = "severity", required = false) AuditSeverity severity,
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        UUID adminId = extractAdminId(authentication);
+        return ResponseEntity.ok(viewerService.listLogs(adminId, unlockToken, category, outcome, severity, search, page, size));
+    }
+
+    private UUID extractAdminId(Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof User user) {
+            return user.getId();
+        }
+        return null;
     }
 }

@@ -67,12 +67,6 @@ public class AdminController {
     }
 
     // 3. Vai trò & Phân quyền
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     @GetMapping("/roles")
     public ResponseEntity<java.util.List<com.finance.finance.modules.admin.dto.response.AdminRoleStatResponse>> getRoles() {
         return ResponseEntity.ok(adminService.getRoleStatistics());
@@ -147,9 +141,92 @@ public class AdminController {
     }
 
     // 8. Thông báo Hệ thống (Broadcast)
+    @GetMapping("/broadcast")
+    public AdminPage<com.finance.finance.modules.admin.dto.response.AdminBroadcastLogItem> listBroadcastLogs(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean legacy,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size,
+            @RequestParam(defaultValue = "newest") String sort) {
+        return broadcasts.history(search, legacy, new AdminPaging(page, size, sort));
+    }
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+    @PostMapping("/broadcast")
+    public ResponseEntity<com.finance.finance.modules.admin.dto.response.AdminBroadcastLogItem> broadcastNotification(
+            @RequestHeader("Idempotency-Key") UUID requestId,
+            @Valid @RequestBody com.finance.finance.modules.admin.dto.request.AdminBroadcastNotificationRequest request) {
+        return ResponseEntity.accepted().body(broadcasts.enqueue(requestId, request));
+    }
+
+    // 8.1. Cấu hình Mẫu Thông báo Tự động (Templates theo chu kỳ / sự kiện)
+    @GetMapping("/notification-templates")
+    public ResponseEntity<java.util.List<com.finance.finance.modules.admin.dto.response.NotificationTemplateResponse>> listNotificationTemplates() {
+        return ResponseEntity.ok(adminService.listNotificationTemplates());
+    }
+
+    @PutMapping("/notification-templates/{templateId}")
+    public ResponseEntity<com.finance.finance.modules.admin.dto.response.NotificationTemplateResponse> updateNotificationTemplate(
+            @PathVariable("templateId") UUID templateId,
+            @jakarta.validation.Valid @RequestBody com.finance.finance.modules.admin.dto.request.UpdateNotificationTemplateRequest request
+    ) {
+        return ResponseEntity.ok(adminService.updateNotificationTemplate(templateId, request));
+    }
+
+    @PostMapping("/notification-templates/{templateId}/toggle")
+    public ResponseEntity<com.finance.finance.modules.admin.dto.response.NotificationTemplateResponse> toggleNotificationTemplate(
+            @PathVariable("templateId") UUID templateId
+    ) {
+        return ResponseEntity.ok(adminService.toggleNotificationTemplate(templateId));
+    }
+
+    // 9. Nhật ký Hoạt động Quản trị (Audit Logs)
+    @GetMapping("/audit-logs")
+    public AdminPage<com.finance.finance.modules.admin.dto.response.AdminAuditLogItem> listAuditLogs(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String targetEntity,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size,
+            @RequestParam(defaultValue = "newest") String sort) {
+        return adminService.listAuditLogs(search, action, targetEntity, new AdminPaging(page, size, sort));
+    }
+
+    // 10. Giám sát Hệ thống (System Health)
+    @GetMapping("/system-health")
+    public ResponseEntity<com.finance.finance.modules.admin.dto.response.AdminSystemHealthResponse> getSystemHealth() {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(adminService.getSystemHealth());
+    }
+
+    // 11. Cấu hình Hệ thống (System Settings)
+    @GetMapping("/settings")
+    public ResponseEntity<java.util.List<com.finance.finance.modules.admin.dto.response.SystemSettingItem>> listSettings(
+            @RequestParam(value = "group", required = false) String group
+    ) {
+        return ResponseEntity.ok(adminService.listSettings(group));
+    }
+
+    @PutMapping("/settings/{key}")
+    public ResponseEntity<com.finance.finance.modules.admin.dto.response.SystemSettingItem> updateSetting(
+            @PathVariable("key") String key,
+            @RequestBody java.util.Map<String, String> body
+    ) {
+        String value = body.getOrDefault("value", "");
+        return ResponseEntity.ok(adminService.updateSetting(key, value));
+    }
+
+    @GetMapping("/ai/sessions")
+    public AdminPage<com.finance.finance.modules.admin.dto.response.AdminAiSessionItem> listAiSessions(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "newest") String sort) {
+        return adminService.listAiSessions(search, new AdminPaging(page, size, sort));
+    }
+
+    // 12. Quản lý AI & Thống kê FinAI Engine
+    @GetMapping("/ai/stats")
+    public ResponseEntity<Object> getAiStats() {
+        return ResponseEntity.ok(adminService.getAiAdminStats());
     }
 }
