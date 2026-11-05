@@ -32,12 +32,6 @@ export function AdminDashboardScreen() {
       <AdminSurface
         busy={overview.loading}
         icon="users"
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
         headerVariant="mint"
         title="Tổng quan tài khoản"
         subtitle={
@@ -74,10 +68,47 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
           className="h-full flex flex-col"
           title="Đăng ký mới trong 7 ngày"
           subtitle="Số tài khoản tạo mới theo ngày"
+          action={
+            <Link to="/admin/analytics" className="admin-detail-link">
+              Xem thống kê
+              <FinanceIcon name="chevron-right" size={13} />
+            </Link>
+          }
+        >
+          <AdminTrend
+            days={
+              trendDays.length > 0
+                ? trendDays.map((day) => ({ date: day.date, values: [day.newUsers, day.transactionCount] }))
+                : (data?.userGrowth ?? []).map((day) => ({ date: day.date, values: [day.count] }))
+            }
+            series={trendDays.length > 0 ? ['Tài khoản mới', 'Giao dịch'] : ['Tài khoản mới']}
+          />
+        </AdminSurface>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+        <div className="space-y-5 min-w-0">
+          <AdminSurface icon="spark" headerVariant="mint" title="Phân bổ gói tài khoản" noPadding>
+            <MonitoringTable
+              headers={['Gói dịch vụ', 'Tài khoản']}
+              rows={[
+                [<AdminBadge tone="slate">Free</AdminBadge>, <span className="font-semibold text-[var(--admin-ink)]">{metric(data?.freeUsers)}</span>],
+                [<AdminBadge tone="amber">Premium</AdminBadge>, <span className="font-semibold text-amber-600 dark:text-amber-400">{metric(data?.premiumUsers)}</span>],
+                [<AdminBadge tone="sky">Enterprise</AdminBadge>, <span className="font-semibold text-sky-700 dark:text-sky-400">{metric(data?.enterpriseUsers)}</span>],
+              ]}
+            />
+          </AdminSurface>
+
+          <AdminSurface icon="wallet" headerVariant="mint" title="Khối lượng bản ghi đã lưu">
+            <AdminStatStrip
+              variant="tinted"
+              items={[
+                { label: 'Giao dịch', value: metric(data?.totalTransactions), icon: 'wallet', tone: 'emerald' },
+                { label: 'Nhóm chi tiêu', value: metric(data?.totalGroups), icon: 'users', tone: 'sky' },
+                { label: 'Hóa đơn OCR', value: metric(data?.totalReceiptsScanned), icon: 'receipt', tone: 'amber' },
+              ]}
+            />
+          </AdminSurface>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -145,12 +145,6 @@ export interface AdminCategoryItem {
   name: string;
   code?: string;
   kind: 'INCOME' | 'EXPENSE';
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   icon?: string;
   color?: string;
   parentId: string | null;
@@ -309,10 +303,191 @@ export const adminApi = {
       icon: string;
       totalEvents: number;
       percentage: number;
+    }>;
+  }> {
+    const res = await api.get('/admin/analytics');
+    return res.data?.data || res.data;
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  // 7. Phản hồi & Hỗ trợ
+  listFeedbacks(params: AdminPageParams & { status?: string; category?: string }, signal?: AbortSignal) {
+    return getAdminPage<AdminFeedbackItem>('/admin/feedbacks', params, signal);
+  },
+
+  async replyFeedback(feedbackId: string, payload: { reply: string; status: string; expectedUpdatedAt: string }, requestId: string): Promise<AdminFeedbackItem> {
+    const res = await api.post(`/admin/feedbacks/${feedbackId}/reply`, payload, { headers: { 'Idempotency-Key': requestId } });
+    return res.data?.data ?? res.data;
+  },
+
+  // 8. Thông báo Hệ thống (Broadcast)
+  listBroadcastLogs(params: AdminPageParams & { legacy?: boolean }, signal?: AbortSignal) {
+    return getAdminPage<AdminBroadcastItem>('/admin/broadcast', params, signal);
+  },
+
+  async broadcastNotification(payload: {
+    title: string;
+    body: string;
+    targetAudience?: string;
+    priority?: string;
+    actionUrl?: string;
+    actionText?: string;
+  }, requestId: string): Promise<AdminBroadcastItem> {
+    const res = await api.post('/admin/broadcast', payload, { headers: { 'Idempotency-Key': requestId } });
+    return res.data?.data || res.data;
+  },
+
+  // 8.1 Mẫu thông báo tự động (Templates)
+  async listNotificationTemplates(): Promise<AdminNotificationTemplate[]> {
+    const res = await api.get('/admin/notification-templates');
+    return res.data?.data || res.data;
+  },
+
+  async updateNotificationTemplate(templateId: string, payload: {
+    title: string;
+    bodyTemplate: string;
+    targetAudience?: string;
+    priority?: string;
+    isActive?: boolean;
+  }): Promise<AdminNotificationTemplate> {
+    const res = await api.put(`/admin/notification-templates/${templateId}`, payload);
+    return res.data?.data || res.data;
+  },
+
+  async toggleNotificationTemplate(templateId: string): Promise<AdminNotificationTemplate> {
+    const res = await api.post(`/admin/notification-templates/${templateId}/toggle`);
+    return res.data?.data || res.data;
+  },
+
+  // 9. Nhật ký Hoạt động (Audit Logs)
+  listAuditLogs(params: AdminPageParams & { action?: string; targetEntity?: string }, signal?: AbortSignal) {
+    return getAdminPage<LegacyAuditItem>('/admin/audit-logs', params, signal);
+  },
+
+  // 9b. Nhật ký Hệ thống (ops.audit_logs — yêu cầu mật khẩu .env tại Backend)
+  async unlockSystemAudit(password: string): Promise<{
+    unlockToken: string;
+    expiresInSeconds: number;
+    expiresAt: string;
+  }> {
+    const res = await api.post('/admin/system-audit/unlock', { password });
+    return res.data?.data || res.data;
+  },
+
+  async listSystemAuditLogs(
+    unlockToken: string,
+    params: AdminPageParams & { category?: string; outcome?: string; severity?: string },
+    signal?: AbortSignal,
+  ): Promise<{
+    content: Array<{
+      id: string;
+      occurredAt: string;
+      eventType: string;
+      eventCategory: string;
+      action: string;
+      severity: string;
+      outcome: string;
+      actorId?: string;
+      actorType: string;
+      actorRole?: string;
+      subjectUserId?: string;
+      source: string;
+      resourceType?: string;
+      resourceId?: string;
+      relatedResourceId?: string;
+      groupId?: string;
+      requestId?: string;
+      correlationId?: string;
+      httpMethod?: string;
+      endpoint?: string;
+      changedFields?: Record<string, unknown>;
+      oldValues?: Record<string, unknown>;
+      newValues?: Record<string, unknown>;
+      metadata?: Record<string, unknown>;
+      reasonCode?: string;
+      errorCode?: string;
+    }>;
+    totalElements: number;
+    totalPages: number;
+    number: number;
+    size: number;
+  }> {
+    const res = await api.get('/admin/system-audit/logs', {
+      params,
+      signal,
+      headers: {
+        'X-System-Audit-Token': unlockToken,
+      },
+    });
+    return res.data?.data || res.data;
+  },
+
+  // 10. Giám sát Hệ thống (System Health)
+  async getSystemHealth(signal?: AbortSignal): Promise<{
+    status: string;
+    serviceHealth: ServiceHealth;
+    garbageCollectors: { name: string; collections: number | null; timeMs: number | null }[];
+    uptimeSeconds: number;
+    startTime: string;
+    hourlyTraffic?: { hourLabel: string; requests: number; failed: number; avgLatencyMs: number | null }[];
+    performanceHistory?: { timeLabel: string; cpuPercent: number | null; ramPercent: number | null; latencyMs: number | null }[];
+    traffic24h?: { totalRequests: number; failedRequests: number; errorRatePercent: number | null; avgLatencyMs: number | null };
+    serviceErrorRates24h?: Record<string, number | null>;
+    recentEvents?: { severity: string; message: string; timestamp: string }[];
+    memory: {
+      heapUsedMB: number;
+      heapMaxMB: number | null;
+      heapCommittedMB: number;
+      heapUsagePercent: number | null;
+      nonHeapUsedMB: number;
+      systemTotalMB?: number | null;
+      systemUsedMB?: number | null;
+      systemUsagePercent?: number | null;
+    };
+    cpu: {
+      availableProcessors: number;
+      systemLoadAverage: number | null;
+      processCpuPercent: number | null;
+      systemCpuPercent?: number | null;
+      activeThreadCount: number;
+      peakThreadCount: number;
+      totalLoadedClasses: number;
+    };
+    database: {
+      status: string;
+      databaseProductName: string | null;
+      databaseProductVersion: string | null;
+      pingTimeMs: number | null;
+      activeConnections: number | null;
+      idleConnections: number | null;
+      pendingConnections: number | null;
+      maxPoolSize: number | null;
+    };
+    disk: {
+      totalSpaceGB: number;
+      freeSpaceGB: number;
+      usableSpaceGB: number;
+      diskUsagePercent: number | null;
+    };
+    runtime: Record<string, string>;
+  }> {
+    const res = await api.get('/admin/system-health', { signal });
+    return res.data?.data || res.data;
+  },
+
+  // 11. Cấu hình Hệ thống (System Settings)
+  async listSettings(group?: string): Promise<AdminSetting[]> {
+    const res = await api.get('/admin/settings', { params: { group } });
+    return res.data?.data || res.data;
+  },
+
+  async updateSetting(key: string, value: string): Promise<AdminSetting> {
+    const res = await api.put(`/admin/settings/${key}`, { value });
+    return res.data?.data || res.data;
+  },
+
+  // 12. Thống kê FinAI Engine
+  async getAiAdminStats(): Promise<AdminAiStats> {
+    const res = await api.get('/admin/ai/stats');
+    return res.data?.data || res.data;
+  },
 };
