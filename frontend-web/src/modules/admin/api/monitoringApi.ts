@@ -17,12 +17,6 @@ export type MonitoringSummary = {
   tools?: MetricRow[];
   responses?: MetricRow[];
   actions?: MetricRow;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   actionExecution?: MetricRow[];
   health?: ServiceHealth;
 };
@@ -43,10 +37,28 @@ export type ServiceHealth = {
   }[];
 };
 type RequestParams = AdminPageParams & Period & {
+  outcome?: string;
+  operation?: string;
+  model?: string;
+  error?: string;
+};
+type DashboardMetrics = {
+  health: ServiceHealth;
+  finai_requests: number;
+  finai_error_rate: number | null;
+  ocr_requests: number;
+  ocr_error_rate: number | null;
+  open_feedback: number;
+};
+const base = '/admin/monitoring';
+const requests = (service: OperationService) => async (params: RequestParams, signal?: AbortSignal) =>
+  (await api.get<AdminPage<MetricRow>>(`${base}/${service}/requests`, { params, signal })).data;
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+export const monitoringApi = {
+  summary: async (service: OperationService, params: Period, signal: AbortSignal) =>
+    (await api.get<MonitoringSummary>(`${base}/${service}/summary`, { params, signal })).data,
+  aiRequests: requests('ai'),
+  ocrRequests: requests('ocr'),
+  dashboard: async (signal: AbortSignal) =>
+    (await api.get<DashboardMetrics>(`${base}/dashboard`, { signal })).data,
 };

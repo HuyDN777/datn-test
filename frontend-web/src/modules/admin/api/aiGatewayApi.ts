@@ -118,12 +118,6 @@ export interface GatewayAlertItem {
   status: 'ACTIVE' | 'ACKNOWLEDGED' | 'RESOLVED' | string;
   scope?: string;
   quota_group?: string;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   alias?: string;
   service?: string;
   value?: number | null;
@@ -253,9 +247,155 @@ export const aiGatewayApi = {
     return unwrap(res);
   },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  async toggleKeyStatus(alias: string, expectedVersion: number, enabled: boolean, unlockToken: string) {
+    const res = await api.patch(
+      `/admin/ai-gateway/keys/${encodeURIComponent(alias)}/status`,
+      { expectedVersion, enabled },
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async probeKey(alias: string, unlockToken: string): Promise<Record<string, any>> {
+    const res = await api.post(
+      `/admin/ai-gateway/keys/${encodeURIComponent(alias)}/health-check`,
+      {},
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async probeAllKeys(unlockToken: string): Promise<Record<string, any>[]> {
+    const res = await api.post(
+      '/admin/ai-gateway/keys/health-check',
+      {},
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async getQuotaGroups(): Promise<GatewayQuotaGroup[]> {
+    const res = await api.get('/admin/ai-gateway/quota/groups');
+    return unwrap(res);
+  },
+
+  async patchQuotaGroup(
+    group: string,
+    expectedVersion: number,
+    model: string,
+    limits: Record<string, any>,
+    unlockToken: string,
+  ) {
+    const res = await api.patch(
+      `/admin/ai-gateway/quota/groups/${encodeURIComponent(group)}`,
+      { expectedVersion, model, limits },
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async getAlerts(params: Record<string, any>): Promise<GatewayAlertItem[]> {
+    const res = await api.get('/admin/ai-gateway/alerts', { params });
+    return unwrap(res);
+  },
+
+  async getAlertSummary(): Promise<Record<string, any>> {
+    const res = await api.get('/admin/ai-gateway/alerts/summary');
+    return unwrap(res);
+  },
+
+  async acknowledgeAlert(id: string) {
+    const res = await api.post(`/admin/ai-gateway/alerts/${encodeURIComponent(id)}/acknowledge`);
+    return unwrap(res);
+  },
+
+  async acknowledgeAlertsBatch(ids: string[]) {
+    const res = await api.post('/admin/ai-gateway/alerts/acknowledge-batch', { ids });
+    return unwrap(res);
+  },
+
+  async getHistory(params: Record<string, any>): Promise<{
+    content: GatewayHistoryItem[];
+    totalElements: number;
+    page: number;
+    size: number;
+  }> {
+    const res = await api.get('/admin/ai-gateway/history', { params });
+    return unwrap(res);
+  },
+
+  async exportHistoryCsv(params: Record<string, any>): Promise<Blob> {
+    const res = await api.get('/admin/ai-gateway/history/export', {
+      params,
+      responseType: 'blob',
+    });
+    return res as unknown as Blob;
+  },
+
+  async getConfig(): Promise<GatewayConfigResponse> {
+    const res = await api.get('/admin/ai-gateway/config');
+    return unwrap(res);
+  },
+
+  async getConfigVersions(page = 0, size = 10): Promise<any[]> {
+    const res = await api.get('/admin/ai-gateway/config/versions', { params: { page, size } });
+    return unwrap(res);
+  },
+
+  async patchConfig(expectedVersion: number, config: Record<string, any>, unlockToken: string) {
+    const res = await api.patch(
+      '/admin/ai-gateway/config',
+      { expectedVersion, config },
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async resetConfig(expectedVersion: number, unlockToken: string) {
+    const res = await api.post(
+      '/admin/ai-gateway/config/reset',
+      { expectedVersion },
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async rollbackConfig(expectedVersion: number, targetVersion: number, unlockToken: string) {
+    const res = await api.post(
+      '/admin/ai-gateway/config/rollback',
+      { expectedVersion, targetVersion },
+      { headers: unlockHeaders(unlockToken) },
+    );
+    return unwrap(res);
+  },
+
+  async listLoadTests(page = 0, size = 15): Promise<GatewayLoadTestJob[]> {
+    const res = await api.get('/admin/ai-gateway/load-tests', { params: { page, size } });
+    return unwrap(res);
+  },
+
+  async createLoadTest(
+    spec: {
+      mode: 'MOCK' | 'LIVE';
+      service: 'FINAI' | 'OCR_GEMINI_FALLBACK' | 'LOAD_TEST';
+      concurrency: number;
+      requests: number;
+      durationSeconds: number;
+      maxRequests: number;
+      maxTokens: number;
+    },
+    unlockToken?: string | null,
+  ): Promise<{ id: string; status: string }> {
+    const res = await api.post('/admin/ai-gateway/load-tests', spec, {
+      headers: unlockHeaders(unlockToken),
+    });
+    return unwrap(res);
+  },
+
+  async cancelLoadTest(id: string, unlockToken?: string | null) {
+    const res = await api.post(`/admin/ai-gateway/load-tests/${encodeURIComponent(id)}/cancel`, {}, {
+      headers: unlockHeaders(unlockToken),
+    });
+    return unwrap(res);
+  },
 };
