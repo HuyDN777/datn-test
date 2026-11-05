@@ -18,12 +18,6 @@ export function AdminAccessPolicy() {
             Đang tải chính sách truy cập…
           </p>
         )}
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
         {roles.error && (
           <AdminNotice
             tone="rose"
@@ -46,10 +40,29 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                  <h3 className="text-sm font-semibold text-[var(--admin-ink)] m-0">{role.name}</h3>
+                  <code className="rounded bg-[var(--admin-surface)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--admin-ink-secondary)] border border-[var(--admin-border)]">
+                    {role.role}
+                  </code>
+                </div>
+                {role.isSystemProtected && <AdminBadge tone="emerald">Bảo vệ hệ thống</AdminBadge>}
+              </div>
+              <p className="text-xs text-[var(--admin-ink-secondary)] m-0">{role.description}</p>
+              <div className="text-xs font-semibold tabular-nums text-[var(--admin-ink)]">
+                {role.totalAccounts.toLocaleString('vi-VN')} tài khoản
+              </div>
+              <ul className="space-y-1.5 border-t border-[var(--admin-border)] pt-3 text-xs text-[var(--admin-ink-secondary)]">
+                {role.permissions.map((permission) => (
+                  <li key={permission} className="flex items-start gap-2">
+                    <FinanceIcon name="check" size={14} className="mt-0.5 shrink-0 text-[#007f53] dark:text-emerald-400" />
+                    <span>{permission}</span>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </div>
+    </AdminSurface>
+  );
+}
