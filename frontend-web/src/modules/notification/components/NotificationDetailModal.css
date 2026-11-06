@@ -1,0 +1,179 @@
+/* Notification Detail Modal - Centered Screen Overlay */
+.notif-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background-color: rgba(6, 16, 13, 0.72);
+  backdrop-filter: blur(12px) saturate(85%);
+  -webkit-backdrop-filter: blur(12px) saturate(85%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: notifOverlayFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes notifOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.notif-modal-dialog {
+  background-color: #ffffff;
+  border-radius: 24px;
+  width: 100%;
+  max-width: 520px;
+  border: 1px solid #e1ebe4;
+  box-shadow: 0 24px 60px -12px rgba(10, 30, 22, 0.28), 0 8px 24px -4px rgba(10, 30, 22, 0.12);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: notifDialogZoomIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes notifDialogZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Header */
+.notif-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 18px;
+  border-bottom: 1px solid #E2E8F0;
+  background: #F8FAFC;
+}
+
+.notif-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.notif-modal-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.notif-modal-category {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748B;
+}
+
+.notif-modal-title {
+  margin: 2px 0 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.3;
+}
+
+.notif-modal-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: #84968c;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.15s ease-in-out;
+}
+
+.notif-modal-close-btn:hover {
+  background-color: #ebf3ee;
+  color: #0F172A;
+}
+
+/* Body */
+.notif-modal-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notif-modal-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.notif-modal-time {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.notif-modal-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notif-modal-badge.is-unread {
+  background-color: #E6F4EA;
+  color: #007F53;
+}
+
+.notif-modal-badge.is-read {
+  background-color: #F1F5F9;
+  color: #64748B;
+}
+
+.notif-modal-badge.is-high {
+  background-color: #fee2e2;
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.notif-modal-subject {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.4;
+}
+
+.notif-modal-message-box {
+  background-color: #f6f9f7;
+  border: 1px solid #e5ede7;
+  border-radius: 16px;
+  padding: 16px 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #2e4438;
+
+/* [WIP] Style tam thoi cho giao dien desktop */
+.temp-dev-container {
+  padding: 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
