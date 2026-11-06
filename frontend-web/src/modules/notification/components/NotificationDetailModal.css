@@ -170,10 +170,110 @@
   font-size: 14px;
   line-height: 1.6;
   color: #2e4438;
+  white-space: pre-line;
+  word-break: break-word;
+}
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+/* Footer */
+.notif-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid #E2E8F0;
+  background-color: #ffffff;
+}
+
+.notif-btn-secondary {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid #d8e3dc;
+  background-color: #ffffff;
+  color: #4b6053;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.notif-btn-secondary:hover {
+  background-color: #F1F5F9;
+  border-color: #c4d4ca;
+  color: #0F172A;
+}
+
+.notif-btn-primary {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #007F53, #0a6c52);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(7, 84, 63, 0.25);
+  transition: all 0.2s ease-in-out;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notif-btn-primary:hover {
+  background: linear-gradient(135deg, #054030, #007F53);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(7, 84, 63, 0.35);
+}
+
+/* Dark mode overrides */
+html.dark .notif-modal-dialog {
+  background-color: #0f172a;
+  border-color: #1e293b;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.6);
+}
+
+html.dark .notif-modal-header {
+  background: #090f20;
+  border-color: #1e293b;
+}
+
+html.dark .notif-modal-title {
+  color: #f1f5f9;
+}
+
+html.dark .notif-modal-category {
+  color: #94a3b8;
+}
+
+html.dark .notif-modal-close-btn:hover {
+  background-color: #1e293b;
+  color: #f1f5f9;
+}
+
+html.dark .notif-modal-subject {
+  color: #f8fafc;
+}
+
+html.dark .notif-modal-message-box {
+  background-color: #151e36;
+  border-color: #1e293b;
+  color: #cbd5e1;
+}
+
+html.dark .notif-modal-footer {
+  background-color: #0f172a;
+  border-color: #1e293b;
+}
+
+html.dark .notif-btn-secondary {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+html.dark .notif-btn-secondary:hover {
+  background-color: #334155;
+  color: #f8fafc;
 }

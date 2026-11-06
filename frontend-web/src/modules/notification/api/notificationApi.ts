@@ -42,12 +42,6 @@ export interface NotificationItem {
   is_read: boolean;
   read_at?: string;
   created_at: string;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 }
 
 export interface NotificationListResponse {
@@ -95,10 +89,59 @@ export const notificationApi = {
     } catch {
       return { notifications: [], unread_count: 0 };
     }
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  // Lấy số lượng thông báo chưa đọc
+  async getUnreadCount(): Promise<number> {
+    try {
+      const res = await api.get('/notifications/unread-count');
+      const data: UnreadCountResponse = res.data?.data;
+      return data?.unread_count ?? 0;
+    } catch {
+      return 0;
+    }
+  },
+
+  // Đánh dấu 1 thông báo là đã đọc
+  async markAsRead(id: string): Promise<boolean> {
+    try {
+      const res = await api.put(`/notifications/${id}/read`);
+      refreshNotificationResources();
+      return res.data?.success ?? true;
+    } catch {
+      return false;
+    }
+  },
+
+  // Đánh dấu tất cả là đã đọc
+  async markAllAsRead(): Promise<number> {
+    try {
+      const res = await api.put('/notifications/read-all');
+      refreshNotificationResources();
+      return res.data?.data?.marked_count ?? 0;
+    } catch {
+      return 0;
+    }
+  },
+
+  // Xóa 1 thông báo
+  async deleteNotification(id: string): Promise<boolean> {
+    try {
+      const res = await api.delete(`/notifications/${id}`);
+      refreshNotificationResources();
+      return res.data?.success ?? true;
+    } catch {
+      return false;
+    }
+  },
+
+  // Xóa toàn bộ thông báo đã đọc
+  async clearAllRead(): Promise<number> {
+    try {
+      const res = await api.delete('/notifications/clear-all');
+      return res.data?.data?.deleted_count ?? 0;
+    } catch {
+      return 0;
+    }
+  },
 };
