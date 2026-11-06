@@ -571,10 +571,355 @@
 
 .item-top-row {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.625rem;
+}
 
-/* [WIP] Style tam thoi cho giao dien desktop */
-.temp-dev-container {
-  padding: 12px;
-  margin-bottom: 8px;
-  border-radius: 8px;
+.item-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.category-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.375rem;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.priority-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.priority-urgent { background: #fee2e2; color: #dc2626; }
+.priority-high { background: #ffedd5; color: #ea580c; }
+.priority-medium { background: #fef9c3; color: #ca8a04; }
+.priority-low { background: #f1f5f9; color: #64748b; }
+
+.status-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.badge-pending { background: #fef3c7; color: #d97706; }
+.badge-progress { background: #e0f2fe; color: #0284c7; }
+.badge-resolved { background: #dcfce7; color: #16a34a; }
+.badge-closed { background: #f1f5f9; color: #64748b; }
+
+.item-time {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.item-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  margin: 0 0 0.5rem 0;
+}
+
+.item-content {
+  font-size: 0.875rem;
+  color: var(--text-secondary, #475569);
+  line-height: 1.5;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.admin-reply-box {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: rgba(16, 185, 129, 0.06);
+  border-left: 3px solid #10b981;
+  border-radius: 0.5rem;
+}
+
+.admin-reply-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #059669;
+  text-transform: uppercase;
+}
+
+.admin-reply-time {
+  font-size: 0.75rem;
+  color: var(--text-secondary, #64748b);
+}
+
+.admin-reply-body {
+  font-size: 0.875rem;
+  color: var(--text-primary, #1e293b);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.pending-reply-indicator {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #94a3b8);
+  font-style: italic;
+}
+
+/* =========================================================
+   DARK MODE OVERRIDES CHO TRANG PHẢN HỒI & GÓP Ý
+========================================================= */
+html.dark .feedback-header-box,
+html[data-theme='dark'] .feedback-header-box,
+html.dark .feedback-card,
+html[data-theme='dark'] .feedback-card,
+html.dark .faq-accordion-item,
+html[data-theme='dark'] .faq-accordion-item,
+html.dark .faq-contact-card,
+html[data-theme='dark'] .faq-contact-card {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+}
+
+html.dark .help-tabs-pill,
+html[data-theme='dark'] .help-tabs-pill {
+  background: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .help-tab-btn,
+html[data-theme='dark'] .help-tab-btn {
+  color: #94a3b8 !important;
+}
+
+html.dark .help-tab-btn.active,
+html[data-theme='dark'] .help-tab-btn.active {
+  background: #163246 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .help-tab-btn.active-dark,
+html[data-theme='dark'] .help-tab-btn.active-dark {
+  background: #07543f !important;
+  color: #ffffff !important;
+}
+
+/* FAQ Dark Mode */
+html.dark .faq-ai-banner,
+html[data-theme='dark'] .faq-ai-banner {
+  background: #082822 !important;
+  border-color: #0b4e3e !important;
+}
+
+html.dark .faq-ai-banner-icon,
+html[data-theme='dark'] .faq-ai-banner-icon {
+  background: #07382d !important;
+  color: #34d399 !important;
+}
+
+html.dark .faq-ai-banner-title,
+html[data-theme='dark'] .faq-ai-banner-title {
+  color: #6ee7b7 !important;
+}
+
+html.dark .faq-ai-banner-sub,
+html[data-theme='dark'] .faq-ai-banner-sub {
+  color: #a7f3d0 !important;
+}
+
+html.dark .faq-accordion-item:hover,
+html[data-theme='dark'] .faq-accordion-item:hover {
+  border-color: #244b68 !important;
+}
+
+html.dark .faq-accordion-item.expanded,
+html[data-theme='dark'] .faq-accordion-item.expanded {
+  border-color: #059669 !important;
+}
+
+html.dark .faq-accordion-question,
+html[data-theme='dark'] .faq-accordion-question {
+  color: #f1f5f9 !important;
+}
+
+html.dark .faq-accordion-item.expanded .faq-accordion-question,
+html[data-theme='dark'] .faq-accordion-item.expanded .faq-accordion-question {
+  color: #34d399 !important;
+}
+
+html.dark .faq-accordion-body,
+html[data-theme='dark'] .faq-accordion-body {
+  border-top-color: #1E293B !important;
+}
+
+html.dark .faq-accordion-body p,
+html[data-theme='dark'] .faq-accordion-body p {
+  color: #cbd5e1 !important;
+}
+
+html.dark .feedback-page-title,
+html[data-theme='dark'] .feedback-page-title,
+html.dark .form-card-title,
+html[data-theme='dark'] .form-card-title,
+html.dark .list-card-title,
+html[data-theme='dark'] .list-card-title,
+html.dark .item-title,
+html[data-theme='dark'] .item-title,
+html.dark .faq-section-title,
+html[data-theme='dark'] .faq-section-title,
+html.dark .faq-contact-title,
+html[data-theme='dark'] .faq-contact-title {
+  color: #f1f5f9 !important;
+}
+
+html.dark .feedback-page-desc,
+html[data-theme='dark'] .feedback-page-desc,
+html.dark .list-card-sub,
+html[data-theme='dark'] .list-card-sub,
+html.dark .form-label,
+html[data-theme='dark'] .form-label,
+html.dark .item-time,
+html[data-theme='dark'] .item-time,
+html.dark .pending-reply-indicator,
+html[data-theme='dark'] .pending-reply-indicator,
+html.dark .faq-section-sub,
+html[data-theme='dark'] .faq-section-sub,
+html.dark .faq-contact-desc,
+html[data-theme='dark'] .faq-contact-desc {
+  color: #94a3b8 !important;
+}
+
+html.dark .item-content,
+html[data-theme='dark'] .item-content,
+html.dark .admin-reply-body,
+html[data-theme='dark'] .admin-reply-body {
+  color: #cbd5e1 !important;
+}
+
+html.dark .feedback-item-card,
+html[data-theme='dark'] .feedback-item-card {
+  background: #112a3d !important;
+  border-color: #1a425f !important;
+}
+
+html.dark .feedback-item-card:hover,
+html[data-theme='dark'] .feedback-item-card:hover {
+  border-color: #10b981 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+}
+
+html.dark .form-input,
+html[data-theme='dark'] .form-input,
+html.dark .form-select,
+html[data-theme='dark'] .form-select,
+html.dark .form-textarea,
+html[data-theme='dark'] .form-textarea {
+  background: #0B0F19 !important;
+  border-color: #1e3a4d !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .form-input:focus,
+html[data-theme='dark'] .form-input:focus,
+html.dark .form-select:focus,
+html[data-theme='dark'] .form-select:focus,
+html.dark .form-textarea:focus,
+html[data-theme='dark'] .form-textarea:focus {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2) !important;
+}
+
+html.dark .form-select option,
+html[data-theme='dark'] .form-select option {
+  background: #111827 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .btn-secondary,
+html[data-theme='dark'] .btn-secondary,
+html.dark .btn-refresh,
+html[data-theme='dark'] .btn-refresh {
+  background: #163246 !important;
+  border-color: #244b68 !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .btn-secondary:hover,
+html[data-theme='dark'] .btn-secondary:hover,
+html.dark .btn-refresh:hover,
+html[data-theme='dark'] .btn-refresh:hover {
+  background: #1c3e57 !important;
+  color: #ffffff !important;
+}
+
+html.dark .admin-reply-box,
+html[data-theme='dark'] .admin-reply-box {
+  background: rgba(16, 185, 129, 0.1) !important;
+  border-left-color: #10b981 !important;
+}
+
+html.dark .admin-badge,
+html[data-theme='dark'] .admin-badge {
+  color: #34d399 !important;
+}
+
+html.dark .category-pill,
+html[data-theme='dark'] .category-pill {
+  background: #163246 !important;
+  border-color: #244b68 !important;
+  color: #93c5fd !important;
+}
+
+html.dark .feedback-empty-state h3,
+html[data-theme='dark'] .feedback-empty-state h3 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .feedback-empty-state p,
+html[data-theme='dark'] .feedback-empty-state p {
+  color: #94a3b8 !important;
+}
+
+html.dark .empty-icon-wrap,
+html[data-theme='dark'] .empty-icon-wrap {
+  background: #163246 !important;
+  color: #10b981 !important;
+}
+
+@media (max-width: 640px) {
+  .feedback-page {
+    padding: 14px 12px 72px !important;
+  }
+
+  .feedback-search-input,
+  .feedback-filter-bar > * {
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .feedback-card,
+  .feedback-form-card {
+    padding: 16px !important;
+    border-radius: 16px !important;
+  }
 }

@@ -8,12 +8,6 @@ export interface FeedbackItem {
   category: 'BUG' | 'FEATURE' | 'QUESTION' | 'OTHER' | string
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | string
   status: 'PENDING' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' | string
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   adminReply?: string | null
   repliedAt?: string | null
   createdAt: string
@@ -25,10 +19,17 @@ export interface SendFeedbackPayload {
   content: string
   category: string
   priority: string
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+export const feedbackApi = {
+  getMyFeedbacks: async (): Promise<FeedbackItem[]> => {
+    const response = await api.get<FeedbackItem[]>('/feedbacks/my')
+    return response.data || []
+  },
+
+  sendFeedback: async (payload: SendFeedbackPayload): Promise<FeedbackItem> => {
+    const response = await api.post<FeedbackItem>('/feedbacks', payload)
+    return response.data
+  }
+}
+
