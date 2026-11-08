@@ -1,0 +1,401 @@
+/* Group Management Screen Styles */
+.group-page {
+  animation: groupFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes groupFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.group-header-card {
+  background: linear-gradient(135deg, #ffffff 0%, #f6fbf8 100%);
+  border: 1px solid #E2E8F0;
+}
+
+html.dark .group-header-card {
+  background: linear-gradient(135deg, #0f172a 0%, #1F2937 100%);
+  border-color: #1e293b;
+}
+
+.group-nav-item {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group-nav-item:hover {
+  transform: translateY(-1px);
+}
+
+.group-nav-item.is-selected {
+  position: relative;
+}
+
+.group-nav-item.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background-color: #007F53;
+}
+
+html.dark .group-nav-item.is-selected::before {
+  background-color: #34d399;
+}
+/* Compact inline discussion actions without changing other group controls. */
+button[class*="pl-1"][class*="text-emerald-700"],
+button[class*="pl-1"][class*="text-\[\#007F53\]"] {
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+}
+
+/* Actions beside each comment stay readable but do not compete with its text. */
+.comment-action {
+  display: inline-flex;
+  min-height: 20px;
+  align-items: center;
+  margin-top: -2px;
+  padding: 0 1px;
+  font-size: 13px;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+
+/* Match the action row to the text inset inside the comment bubble. */
+.group-ledger-item .comment-action:first-child {
+  margin-left: 4px;
+}
+
+.group-ledger-item .rounded-xl > p.m-0.mt-0\.5 {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+/* The avatar aligns with the author line, not the outer edge of its bubble. */
+.group-ledger-item .flex.items-start.gap-2 > .size-7 {
+  margin-top: 14px;
+  width: 32px;
+  height: 32px;
+}
+
+.group-ledger-item > div:nth-child(2) .flex.items-start.gap-2 {
+  gap: 2px;
+}
+
+.group-ledger-item > div:nth-child(2) .flex.items-start.gap-2 > div:last-child > .rounded-xl {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* A visible affordance makes the whole ledger header discoverable as discussion. */
+.group-ledger-item > div:first-child {
+  position: relative;
+  padding-bottom: 18px;
+}
+
+.group-ledger-item > div:first-child::after {
+  content: '💬 Bấm giao dịch để xem hoặc bình luận';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #64748B;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+/* Keep the discussion controls compact, while the submit control is explicit. */
+.group-ledger-item button[class*="text-xs"][class*="font-bold"][class*="text-emerald-700"],
+.group-ledger-item button[class*="text-xs"][class*="font-bold"][class*="text-\[\#007F53\]"] {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.group-ledger-item button[class*="text-sky-700"] {
+  border-width: 1px;
+  padding: 3px 8px;
+  font-size: 10px !important;
+  line-height: 1.2;
+}
+
+/* The ledger remains scannable; click its header to reveal the discussion. */
+.group-ledger-item:not(.comments-open) > div:nth-child(2) {
+  display: none;
+}
+
+/* ==========================================================================
+   Comprehensive Dark Mode for Group Management Screen
+   ========================================================================== */
+
+/* Main Containers & Sub-cards */
+html.dark .group-page {
+  color: #cbd5e1;
+}
+
+/* Thẻ bên danh sách nhóm bên trái */
+html.dark .group-page .group-nav-item:not(.is-selected) {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .group-page .group-nav-item:not(.is-selected):hover {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .group-page .group-nav-item.is-selected {
+  background: linear-gradient(135deg, rgba(7, 84, 63, 0.4) 0%, #111827 100%) !important;
+  border-color: #059669 !important;
+}
+
+/* Khung nội dung chính bên phải */
+html.dark .group-page .lg\:col-span-9 > div {
+  background-color: #0B0F19 !important;
+  border-color: #1F2937 !important;
+}
+
+/* 4 Summary Cards (Quỹ chung, Tổng chi tiêu, Thành viên, Ví trẻ em) */
+html.dark .group-page .grid.grid-cols-2.sm\:grid-cols-4 > div {
+  background: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 4px 14px -3px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.dark .group-page .grid.grid-cols-2.sm\:grid-cols-4 > div:first-child {
+  background: radial-gradient(circle at top left, rgba(16, 185, 129, 0.18) 0%, transparent 70%), #111827 !important;
+  border-color: #1b4d45 !important;
+}
+
+/* 2 Hộp tổng quan bên dưới: Thành viên & Khoản thu chi gần đây */
+html.dark .group-page .grid.grid-cols-1.md\:grid-cols-2 > div {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .group-page .grid.grid-cols-1.md\:grid-cols-2 > div .bg-\[\#f7faf8\] {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+/* Thẻ thành viên & Thẻ ví trẻ em ở Tab Thành viên & Tab Ví trẻ em */
+html.dark .group-page .grid.grid-cols-1.sm\:grid-cols-2 > div {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 4px 14px -3px rgba(0, 0, 0, 0.4) !important;
+}
+
+html.dark .group-page .grid.grid-cols-1.sm\:grid-cols-2 > div:hover {
+  border-color: #1E293B !important;
+}
+
+/* Action Dropdown Menu (3-dots) */
+html.dark .group-page .absolute.right-0.top-11 {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+html.dark .group-page .absolute.right-0.top-11 button {
+  color: #cbd5e1 !important;
+}
+
+html.dark .group-page .absolute.right-0.top-11 button:hover {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+/* Ledger Items (Khoản thu / chi / nộp quỹ) */
+html.dark .group-ledger-item {
+  background-color: #0b1322 !important;
+  border-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .group-ledger-item:hover {
+  background-color: #111827 !important;
+}
+
+html.dark .group-ledger-item.bg-emerald-50\/40 {
+  background-color: rgba(6, 78, 59, 0.15) !important;
+  border-color: rgba(5, 150, 105, 0.25) !important;
+}
+
+html.dark .group-ledger-item .border-emerald-100,
+html.dark .group-ledger-item .border-\[\#edf3ee\] {
+  border-color: #1e293b !important;
+}
+
+html.dark .group-ledger-item > div:first-child::after {
+  color: #64748b !important;
+}
+
+/* Comment Box inside Ledger */
+html.dark .group-ledger-item .rounded-xl.bg-white,
+html.dark .group-ledger-item .rounded-xl.bg-\[\#f7faf8\] {
+  background-color: #111827 !important;
+  border: 1px solid #1e293b !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .group-ledger-item .rounded-xl p {
+  color: #94a3b8 !important;
+}
+
+html.dark .group-ledger-item input[placeholder*="bình luận"] {
+  background-color: #0B0F19 !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+/* Sub-tab balances (Cân bằng công nợ chéo) */
+html.dark .group-page .rounded-xl.border-\[\#edf3ee\] {
+  background-color: #0b1322 !important;
+  border-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+html.dark .group-page .rounded-xl.bg-\[\#fafcfa\] {
+  background-color: #0b1322 !important;
+  border-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+/* Modal form inputs & dropdowns */
+html.dark .group-page input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+html.dark .group-page select,
+html.dark .group-page textarea,
+html.dark .fixed input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+html.dark .fixed select,
+html.dark .fixed textarea {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .group-page input::placeholder,
+html.dark .fixed input::placeholder,
+html.dark .fixed textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Chat container & Message bubbles */
+html.dark .group-chat-container {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .group-chat-bubble-other {
+  background-color: #1F2937 !important;
+  color: #f8fafc !important;
+  border-color: #1E293B !important;
+}
+
+html.dark .group-chat-bubble-other p {
+  color: #f8fafc !important;
+}
+
+html.dark .group-chat-bubble-me {
+  background-color: #065f46 !important;
+  color: #ffffff !important;
+}
+
+html.dark .group-chat-bubble-me p {
+  color: #ffffff !important;
+}
+
+html.dark .group-page .group-chat-bubble-other button {
+  border-color: #10b981 !important;
+  color: #34d399 !important;
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+
+html.dark .group-page .group-chat-bubble-other button:hover {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+
+
+
+/* Action button outlines in dark */
+html.dark .group-page .border-emerald-300 {
+  border-color: #059669 !important;
+  color: #34d399 !important;
+}
+
+html.dark .group-page .border-emerald-300:hover {
+  background-color: rgba(5, 150, 105, 0.15) !important;
+}
+
+/* Modal and dialogs */
+html.dark .fixed.inset-0 .bg-white {
+  background-color: #0B0F19 !important;
+  border-color: #1E293B !important;
+  color: #F8FAFC !important;
+}
+
+/* Group type badge in dark mode */
+html.dark .group-type-badge {
+  background-color: var(--dark-bg) !important;
+  color: var(--dark-color) !important;
+  border-color: var(--dark-border) !important;
+}
+
+/* Fallback for empty states & dashed boxes in dark mode */
+html.dark .group-page .bg-\[\#fafcfa\],
+html.dark .group-page .border-dashed {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+  color: #94a3b8 !important;
+}
+
+html.dark .group-page .rounded-xl.border-\[\#edf3ee\] {
+  background-color: #111827 !important;
+  border-color: #1E293B !important;
+}
+
+@media (max-width: 640px) {
+  .group-page {
+    overflow-x: clip;
+  }
+
+  .group-page table {
+    font-size: 12px;
+  }
+}
+
+
+
+
+/* Subtle custom scrollbar for independent left/right split panes */
+.group-pane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+.group-pane-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.group-pane-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.group-pane-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.group-pane-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.7);
+}
+html.dark .group-pane-scroll {
+  scrollbar-color: rgba(71, 85, 105, 0.6) transparent;
+}
