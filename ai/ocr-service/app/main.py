@@ -111,12 +111,6 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
 # System
 # ---------------------------------------------------------------------------
 
@@ -237,7 +231,147 @@ async def scan_receipt(
 
         trans_date = vision_fallback.get("transaction_date") or trans_date
         trans_time = vision_fallback.get("transaction_time") or trans_time
+        needs_review = False  # Được Mắt thần AI xác nhận lại
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    raw_text = ocr_result.get("raw_text") or ""
+
+    # Phân loại danh mục
+    category_result = None
+    cat = await run_in_threadpool(
+        _run_classify, merchant or "", raw_text, user_id
+    )
+    if cat:
+        category_result = CategoryResult(**cat)
+
+    # Nếu phân loại danh mục vẫn ra other hoặc None mà Gemini Vision có gợi ý danh mục chuẩn
+    if (not category_result or category_result.category == "other") and vision_fallback and vision_fallback.get("category"):
+        v_cat = vision_fallback.get("category")
+        if v_cat and v_cat != "other":
+            category_result = CategoryResult(
+                category=v_cat,
+                category_name=TAXONOMY_NAMES.get(v_cat, "Khác"),
+                confidence=0.98,
+                source="gemini_vision",
+                status="auto",
+                needs_review=False,
+                matched=vision_fallback.get("merchant_name"),
+            )
+
+    return ReceiptResult(
+        kind=ocr_result.get("kind", "paid"),
+        merchant_name=merchant,
+        transaction_date=trans_date,
+        transaction_time=trans_time,
+        total_amount=total_amount,
+        currency=ocr_result.get("currency", "VND"),
+        raw_text=raw_text,
+        confidence=ocr_result.get("confidence", 0.0),
+        needs_review=needs_review,
+        reject_reason=None,
+        category=category_result,
+        engine=active_engine,
+        audit_triggered=audit_triggered,
+        audit_reasons=audit_reasons,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Classify
+# ---------------------------------------------------------------------------
+
+@app.post("/classify", response_model=CategoryResult, tags=["Classify"],
+          summary="Phân loại danh mục giao dịch")
+async def classify_transaction(body: ClassifyRequest):
+    clf = state.get("classifier")
+    if not clf:
+        raise HTTPException(status_code=503, detail="Classify model chưa sẵn sàng.")
+    result = await run_in_threadpool(
+        clf.predict, body.text, body.kind, body.user_id
+    )
+    return CategoryResult(**result)
+
+
+@app.post("/classify/batch", response_model=List[CategoryResult],
+          tags=["Classify"], summary="Phân loại nhiều giao dịch")
+async def classify_batch(body: ClassifyBatchRequest):
+    clf = state.get("classifier")
+    if not clf:
+        raise HTTPException(status_code=503, detail="Classify model chưa sẵn sàng.")
+
+    def _batch():
+        return [clf.predict(i.text, i.kind, i.user_id) for i in body.items]
+
+    results = await run_in_threadpool(_batch)
+    return [CategoryResult(**r) for r in results]
+
+
+# ---------------------------------------------------------------------------
+# Feedback — cá nhân hóa
+# ---------------------------------------------------------------------------
+
+class FeedbackIn(BaseModel):
+    user_id:  str = ""
+    text:     str
+    category: str
+
+
+class FeedbackRuleOut(BaseModel):
+    key:      str
+    category: str
+    count:    int
+
+
+@app.post(
+    "/classify/feedback",
+    tags=["Classify"],
+    summary="Ghi nhớ danh mục do người dùng sửa",
+    description=(
+        "Khi người dùng sửa danh mục gợi ý, gọi endpoint này để ghi nhớ. "
+        "Lần sau với cùng merchant, danh mục sẽ luôn là danh mục người dùng đã chọn."
+    ),
+)
+async def feedback(body: FeedbackIn):
+    mem = state.get("memory")
+    if not mem:
+        raise HTTPException(status_code=503, detail="Memory chưa sẵn sàng.")
+
+    from app.classify.normalize import normalize
+    key = normalize(body.text)
+    if not key:
+        raise HTTPException(status_code=400, detail="text không hợp lệ.")
+
+    await run_in_threadpool(mem.remember, body.user_id, key, body.category)
+    return {
+        "ok":       True,
+        "user_id":  body.user_id,
+        "key":      key,
+        "category": body.category,
+        "message":  f"Đã ghi nhớ: '{key}' → {body.category}",
+    }
+
+
+@app.get(
+    "/classify/feedback/{user_id}",
+    response_model=List[FeedbackRuleOut],
+    tags=["Classify"],
+    summary="Xem quy tắc cá nhân của người dùng",
+)
+async def get_feedback(user_id: str):
+    mem = state.get("memory")
+    if not mem:
+        raise HTTPException(status_code=503, detail="Memory chưa sẵn sàng.")
+    rules = await run_in_threadpool(mem.list_rules, user_id)
+    return rules
+
+
+@app.delete(
+    "/classify/feedback/{user_id}/{key}",
+    tags=["Classify"],
+    summary="Xóa 1 quy tắc cá nhân",
+)
+async def delete_feedback(user_id: str, key: str):
+    mem = state.get("memory")
+    if not mem:
+        raise HTTPException(status_code=503, detail="Memory chưa sẵn sàng.")
+    await run_in_threadpool(mem.forget, user_id, key)
+    return {"ok": True, "deleted": key}

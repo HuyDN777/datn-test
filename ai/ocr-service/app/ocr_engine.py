@@ -20,12 +20,6 @@ class OCREngine:
         """Thử 2.x API trước (use_angle_cls), fallback 3.x nếu không hợp lệ."""
         try:
             self.ocr = PaddleOCR(
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
                 lang=lang,
                 use_angle_cls=True,
                 show_log=False,
@@ -50,7 +44,32 @@ def _dev_trace(tag, val=None):
         """
         Nhận ảnh numpy BGR, trả về list:
         [{"box": [[x,y],[x,y],[x,y],[x,y]], "text": "...", "score": 0.98}, ...]
+        """
+        if self.version == 3:
+            return self._read_v3(image)
+        return self._read_v2(image)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    def _read_v2(self, image: np.ndarray) -> List[Dict]:
+        results = self.ocr.ocr(image, cls=True)
+        lines = []
+        if not results or results[0] is None:
+            return lines
+        for item in results[0]:
+            box, (text, score) = item
+            lines.append({"box": box, "text": text, "score": float(score)})
+        return lines
+
+    def _read_v3(self, image: np.ndarray) -> List[Dict]:
+        results = self.ocr.predict(image)
+        lines = []
+        for res in results:
+            texts  = res.get("rec_texts", [])
+            scores = res.get("rec_scores", [])
+            polys  = res.get("rec_polys", [])
+            for text, score, poly in zip(texts, scores, polys):
+                lines.append({
+                    "box":   poly.tolist() if hasattr(poly, "tolist") else list(poly),
+                    "text":  text,
+                    "score": float(score),
+                })
+        return lines
