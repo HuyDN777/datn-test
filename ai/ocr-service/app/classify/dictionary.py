@@ -14,12 +14,6 @@ class BrandDictionary:
     Tầng 0 — từ điển thương hiệu.
 
     Cải tiến v2:
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     - Bỏ tiền tố pháp nhân trước khi tra ("Cong ty TNHH KFC" → "KFC")
     - Alias dài ưu tiên: "grabfood" thắng "grab"
     - Alias ngắn (< 6 ký tự): chỉ khớp nguyên từ, không fuzzy
@@ -38,7 +32,24 @@ def _dev_trace(tag, val=None):
 
     def lookup(self, text: str) -> tuple | None:
         """
+        Tra từ điển theo thứ tự:
+        1. Bỏ tiền tố pháp nhân (nếu có)
+        2. Khớp nguyên từ (word boundary, không cần khoảng trắng hai đầu)
+        3. Khớp mờ (chỉ alias ≥ 6 ký tự)
+        """
+        # Bỏ tên pháp nhân trước khi tra
+        clean_text = strip_legal_prefix(text)
+        n = normalize(clean_text)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+        # Bước 1: khớp nguyên từ dùng word boundary
+        for alias, cat in self.items:
+            pattern = r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])"
+            if re.search(pattern, n):
+                return cat, alias
+
+        # Bước 2: khớp mờ (chỉ alias dài)
+        for alias, cat in self.items:
+            if len(alias) >= 6 and fuzz.partial_ratio(alias, n) >= self.fuzzy_threshold:
+                return cat, alias
+
+        return None

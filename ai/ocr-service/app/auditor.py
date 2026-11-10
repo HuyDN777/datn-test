@@ -34,12 +34,6 @@ def audit_receipt(ocr_result: Dict) -> Tuple[bool, List[str]]:
     Trả về:
       (is_suspicious: bool, reasons: List[str])
       - is_suspicious: True nếu kết quả OCR có điểm bất thường / không khớp thực tế -> Cần gọi Gemini Vision.
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
       - reasons: Danh sách chi tiết các lý do phát hiện bất thường.
     """
     reasons: List[str] = []
@@ -79,7 +73,50 @@ def _dev_trace(tag, val=None):
             reasons.append(f"Tổng tiền ({total}) trùng với năm ({curr_year}), nghi ngờ đọc nhầm ngày tháng")
 
         # 2.3. Kiểm toán số học (Arithmetic & Max line check)
+        all_numbers = [v for l in lines for v in find_numbers(l) if v >= 1000]
+        if all_numbers:
+            max_num = max(all_numbers)
+            bottom_lines = lines[len(lines) // 2:]
+            bottom_numbers = [v for l in bottom_lines for v in find_numbers(l) if v >= 1000]
+            # Nếu số lớn nhất ở cuối hóa đơn lớn hơn hẳn số đã trích xuất (lệch > 1.3x)
+            if max_num > total * 1.3 and max_num in bottom_numbers:
+                reasons.append(f"Tổng tiền trích xuất ({total:,} đ) nhỏ hơn đáng kể số tiền ở cuối hóa đơn ({max_num:,} đ)")
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    # -------------------------------------------------------------
+    # 3. Trụ cột 3: Rà soát Tên cửa hàng (Merchant Name)
+    # -------------------------------------------------------------
+    if not merchant:
+        reasons.append("Không trích xuất được tên cửa hàng/đơn vị phát hành")
+    else:
+        m_norm = strip_accents(merchant).lower().strip()
+        if len(m_norm) < 3:
+            reasons.append(f"Tên cửa hàng quá ngắn: '{merchant}'")
+
+        clean_m = re.sub(r"[^\w\s]", "", m_norm).strip()
+        if clean_m in INVALID_MERCHANT_WORDS or clean_m in STANDALONE_CITIES:
+            reasons.append(f"Tên cửa hàng bị nhầm với địa danh hoặc tiêu đề hóa đơn: '{merchant}'")
+
+        letters = sum(c.isalpha() for c in merchant)
+        digits = sum(c.isdigit() for c in merchant)
+        if letters < 2 or (digits > letters):
+            reasons.append(f"Tên cửa hàng chứa quá nhiều số hoặc ký tự đặc biệt: '{merchant}'")
+
+        if any(hint in m_norm for hint in ["mst", "dt:", "tel:", "dia chi", "duong "]):
+            reasons.append(f"Tên cửa hàng bị dính địa chỉ/SĐT/mã số thuế: '{merchant}'")
+
+    # -------------------------------------------------------------
+    # 4. Trụ cột 4: Rà soát Ngày giao dịch (Transaction Date)
+    # -------------------------------------------------------------
+    if trans_date:
+        try:
+            d = datetime.strptime(trans_date, "%Y-%m-%d").date()
+            today = datetime.now().date()
+            if d > today:
+                reasons.append(f"Ngày giao dịch ({trans_date}) nằm trong tương lai")
+            elif d.year < 2010:
+                reasons.append(f"Năm giao dịch ({d.year}) quá xa trong quá khứ")
+        except ValueError:
+            reasons.append(f"Định dạng ngày giao dịch không hợp lệ: {trans_date}")
+
+    is_suspicious = len(reasons) > 0
+    return is_suspicious, reasons
