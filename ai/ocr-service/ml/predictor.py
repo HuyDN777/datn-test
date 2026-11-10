@@ -88,12 +88,6 @@ class MLExtractor:
             for i, line in enumerate(lines)
         ])
         if hasattr(self.model, "predict_proba"):
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
             return self.model.predict_proba(X)
         # LinearSVC không có predict_proba — dùng decision_function
         if hasattr(self.model, "decision_function"):
@@ -191,7 +185,119 @@ def _dev_trace(tag, val=None):
         Trả True nếu model không tự tin → FE hiển thị cảnh báo "kiểm tra lại".
 
         threshold=0.80: khi P(TOTAL_COST) của dòng được chọn < 0.80
+        thì coi là cần người dùng xác nhận.
+        """
+        if not lines:
+            return True
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+        proba = self.predict_proba_lines(lines)
+        if proba is None:
+            return True
+
+        classes = list(self.model.classes_)
+        total_idx = classes.index("TOTAL_COST") if "TOTAL_COST" in classes else None
+        if total_idx is None:
+            return True
+
+        # Xác suất cao nhất cho nhãn TOTAL_COST trong toàn hóa đơn
+        max_p = float(proba[:, total_idx].max())
+        return max_p < threshold
+
+    def extract_all(
+        self,
+        items: List[Dict],
+        lines: List[str],
+    ) -> dict:
+        """
+        Trích xuất tất cả trường bằng ML + rule-based.
+
+        Returns:
+            {
+                "total_amount": int | None,
+                "transaction_date": str | None,
+                "transaction_time": str | None,
+                "merchant_name": str | None,
+                "needs_review": bool,
+                "ml_labels": list[str],
+            }
+        """
+        from app.extractor import extract_datetime, extract_merchant
+        import re, unicodedata
+        from datetime import datetime
+
+        proba  = self.predict_proba_lines(lines)
+        labels = self.predict_lines(lines)
+        classes = list(self.model.classes_)
+
+        # --- Tổng tiền ---
+        total = self.extract_total(items, lines)
+
+        # --- Ngày giờ: dùng ML chọn dòng TIMESTAMP trước, rồi chạy regex ---
+        date_str, time_str = None, None
+        timestamp_idx = classes.index("TIMESTAMP") if "TIMESTAMP" in classes else None
+
+        if proba is not None and timestamp_idx is not None:
+            # Lấy top 3 dòng có P(TIMESTAMP) cao nhất
+            ts_probs = [(i, float(proba[i][timestamp_idx]))
+                        for i in range(len(lines))]
+            ts_probs.sort(key=lambda x: -x[1])
+
+            DATE_RE = re.compile(r"(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4}|\d{2})")
+            TIME_RE = re.compile(r"(\d{1,2})\s*:\s*(\d{2})(?::\d{2})?")
+
+            for i, p in ts_probs[:5]:
+                if p < 0.3:
+                    break
+                line = lines[i]
+                if date_str is None:
+                    for m in DATE_RE.finditer(line):
+                        d, mth, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+                        if y < 100: y += 2000
+                        try:
+                            date_str = datetime(y, mth, d).strftime("%Y-%m-%d")
+                            break
+                        except ValueError:
+                            continue
+                if time_str is None:
+                    m = TIME_RE.search(line)
+                    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+                        time_str = f"{int(m.group(1)):02d}:{m.group(2)}"
+
+        # Fallback regex trên toàn bộ dòng nếu ML không tìm được
+        if not date_str or not time_str:
+            d_fallback, t_fallback = extract_datetime(lines)
+            date_str  = date_str  or d_fallback
+            time_str  = time_str  or t_fallback
+
+        # --- Tên cửa hàng: dùng ML chọn dòng SELLER trước ---
+        merchant = None
+        seller_idx = classes.index("SELLER") if "SELLER" in classes else None
+
+        if proba is not None and seller_idx is not None:
+            sel_probs = [(i, float(proba[i][seller_idx]))
+                         for i in range(len(lines))]
+            sel_probs.sort(key=lambda x: -x[1])
+
+            # Lấy top 3 dòng SELLER, truyền vào extract_merchant để fuzzy match
+            top_seller_lines = [lines[i] for i, p in sel_probs[:3] if p >= 0.4]
+            if top_seller_lines:
+                merchant = extract_merchant(
+                    top_seller_lines + lines,  # ưu tiên dòng ML chọn
+                    items=items,
+                    top_n=len(top_seller_lines) + 4,
+                )
+
+        if merchant is None:
+            merchant = extract_merchant(lines, items=items)
+
+        # --- needs_review ---
+        review = self.needs_review(items, lines)
+
+        return {
+            "total_amount":      total,
+            "transaction_date":  date_str,
+            "transaction_time":  time_str,
+            "merchant_name":     merchant,
+            "needs_review":      review,
+            "ml_labels":         labels,
+        }
