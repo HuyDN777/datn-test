@@ -166,12 +166,6 @@ public class OcrService {
         } catch (org.springframework.web.client.RestClientResponseException error) {
             deleteTemporaryReceipt(imageUrl);
             int upstream = error.getStatusCode().value();
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             String code = switch (upstream) {
                 case 400, 415, 422 -> "INVALID_IMAGE";
                 case 413 -> "FILE_TOO_LARGE";
@@ -351,9 +345,216 @@ public class OcrService {
     @Transactional
     public TransactionResponse createTransactionFromOcr(UUID userId, CreateTransactionFromOcrRequest req) {
         Receipt receipt = receiptRepository.findByIdAndUserId(req.getReceiptId(), userId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Không tìm thấy receipt: " + req.getReceiptId()));
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        if (receipt.getTransactionId() != null) {
+            throw new BusinessException("Hóa đơn này đã được tạo giao dịch trước đó.", HttpStatus.CONFLICT);
+        }
+
+        LocalDate txDate = receipt.getTransactionDate() != null
+                ? receipt.getTransactionDate()
+                : LocalDate.now();
+
+        // Resolve categoryId: explicit request > AI suggestion
+        UUID categoryId = req.getCategoryId();
+        if (categoryId == null && receipt.getAiCategoryId() != null) {
+            // AI category ID is a string key (e.g. "food"), not a UUID — skip fallback
+            // unless it can be parsed as UUID
+            try {
+                categoryId = UUID.fromString(receipt.getAiCategoryId());
+            } catch (IllegalArgumentException ignored) {
+                // String category id, not a UUID — cannot map to system category
+            }
+        }
+
+        if (categoryId == null) {
+            categoryId = categoryRepository.findByUserIdOrSystemAndKind(userId, com.finance.finance.common.enums.CategoryKind.EXPENSE).stream()
+                    .findFirst()
+                    .map(com.finance.finance.modules.category.entity.Category::getId)
+                    .orElse(null);
+        }
+
+        // Use user-supplied override if provided, otherwise fall back to OCR value
+        BigDecimal amount;
+        if (req.getOverrideAmount() != null && req.getOverrideAmount().compareTo(BigDecimal.ZERO) > 0) {
+            amount = req.getOverrideAmount();
+        } else {
+            amount = receipt.getTotalAmount() != null
+                    ? BigDecimal.valueOf(receipt.getTotalAmount())
+                    : BigDecimal.ONE;
+        }
+
+        String currencyCode = receipt.getCurrency() != null ? receipt.getCurrency() : "VND";
+        // Ensure currencyCode is exactly 3 chars uppercase
+        if (currencyCode.length() > 3) {
+            currencyCode = currencyCode.substring(0, 3).toUpperCase();
+        } else {
+            currencyCode = currencyCode.toUpperCase();
+        }
+
+        CreateTransactionRequest txReq = CreateTransactionRequest.builder()
+                .transactionType(TransactionType.EXPENSE)
+                .accountId(req.getAccountId())
+                .amount(amount)
+                .currencyCode(currencyCode)
+                .transactionDate(txDate)
+                .transactionTime(receipt.getTransactionTime())
+                .categoryId(categoryId)
+                .description(req.getDescription())
+                .note(req.getNote())
+                .receiptId(receipt.getId())
+                .receiptUrl(receipt.getImageUrl())
+                .build();
+
+        TransactionResponse txResponse = transactionService.createTransaction(userId, txReq);
+
+        // Link receipt to the new transaction
+        receipt.setTransactionId(txResponse.getId());
+        receipt.setIsProcessed(true);
+        receiptRepository.save(receipt);
+
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.OCR_TRANSACTION_CREATED)
+                    .actorId(userId)
+                    .subjectUserId(userId)
+                    .source(AuditSource.OCR)
+                    .resourceType("RECEIPT")
+                    .resourceId(receipt.getId())
+                    .relatedResourceId(txResponse.getId())
+                    .metadata(java.util.Map.of("amount", amount, "currency", currencyCode))
+                    .build());
+        }
+
+        return txResponse;
     }
+
+    /**
+     * List receipts for a user with pagination.
+     */
+    public Page<OcrReceiptResponse> getReceipts(UUID userId, Pageable pageable) {
+        return receiptRepository
+                .findByUserIdOrderByCreatedAtDesc(userId, pageable)
+                .map(this::toResponse);
+    }
+
+    /**
+     * Delete a receipt.
+     */
+    @Transactional
+    public void deleteReceipt(UUID userId, UUID receiptId) {
+        Receipt receipt = receiptRepository.findByIdAndUserId(receiptId, userId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Không tìm thấy receipt: " + receiptId));
+        // A legacy image can also be referenced by a different receipt, transaction or spend request.
+        // Deleting the receipt revokes its grants while retaining the shared source file.
+        receiptRepository.delete(receipt);
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    private OcrReceiptResponse toResponse(Receipt r) {
+        String signedImageUrl = (attachmentUrlSigner != null && r.getImageUrl() != null)
+                ? attachmentUrlSigner.createReceiptUrl(r.getImageUrl(), r.getUserId())
+                : r.getImageUrl();
+        return OcrReceiptResponse.builder()
+                .id(r.getId())
+                .imageUrl(signedImageUrl)
+                .thumbnailUrl(attachmentUrlSigner != null
+                        && MediaThumbnails.existing(MediaThumbnails.receiptSource(r.getImageUrl())).isPresent()
+                        ? attachmentUrlSigner.createReceiptUrl(r.getImageUrl(), r.getUserId(), true) : null)
+                .kind(r.getKind())
+                .merchantName(r.getMerchantName())
+                .transactionDate(r.getTransactionDate())
+                .transactionTime(r.getTransactionTime())
+                .totalAmount(r.getTotalAmount())
+                .currency(r.getCurrency())
+                .confidence(r.getConfidence() != null ? r.getConfidence().doubleValue() : null)
+                .needsReview(r.getNeedsReview())
+                .rejectReason(null) // receipts đã lưu DB đều là hợp lệ
+                .aiCategoryId(r.getAiCategoryId())
+                .aiCategoryName(r.getAiCategoryName())
+                .aiCategoryConfidence(r.getAiCategoryConfidence() != null
+                        ? r.getAiCategoryConfidence().doubleValue() : null)
+                .transactionId(r.getTransactionId())
+                .isProcessed(Boolean.TRUE.equals(r.getIsProcessed()) || r.getTransactionId() != null)
+                .build();
+    }
+
+    // -----------------------------------------------------------------------
+    // Inner POJO for deserializing AI service response
+    // -----------------------------------------------------------------------
+
+    @Data
+    public static class AiReceiptResult {
+        private String engine;
+
+        @JsonProperty("kind")
+        private String kind;
+
+        @JsonProperty("merchant_name")
+        private String merchantName;
+
+        @JsonProperty("transaction_date")
+        private String transactionDate;
+
+        @JsonProperty("transaction_time")
+        private String transactionTime;
+
+        @JsonProperty("total_amount")
+        private Long totalAmount;
+
+        @JsonProperty("currency")
+        private String currency;
+
+        @JsonProperty("raw_text")
+        private String rawText;
+
+        @JsonProperty("confidence")
+        private Double confidence;
+
+        @JsonProperty("needs_review")
+        private Boolean needsReview;
+
+        @JsonProperty("reject_reason")
+        private String rejectReason;
+
+        @JsonProperty("category")
+        private AiCategory category;
+
+        @Data
+        public static class AiCategory {
+
+            @JsonProperty("category")
+            private String category;
+
+            @JsonProperty("category_name")
+            private String categoryName;
+
+            @JsonProperty("confidence")
+            private Double confidence;
+
+            @JsonProperty("source")
+            private String source;
+
+            @JsonProperty("status")
+            private String status;
+
+            @JsonProperty("needs_review")
+            private Boolean needsReview;
+        }
+    }
+
+    private void deleteTemporaryReceipt(String imageUrl) {
+        if (imageUrl == null) return;
+        try {
+            Files.deleteIfExists(Paths.get(imageUrl.substring(1)));
+        } catch (IOException error) {
+            log.warn("Failed to clean up temporary OCR image", error);
+        }
+    }
+
 }
