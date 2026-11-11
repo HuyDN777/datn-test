@@ -29,12 +29,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/ocr")
 @RequiredArgsConstructor
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 public class OcrController {
 
     private final OcrService ocrService;
@@ -69,9 +63,44 @@ public class OcrController {
         UUID userId = user.getId();
         log.info("POST /ocr/receipts/{}/create-transaction - user: {}", id, userId);
 
+        // Ensure the receiptId in the path is authoritative
+        request.setReceiptId(id);
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        TransactionResponse response = ocrService.createTransactionFromOcr(userId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * GET /api/v1/ocr/receipts
+     * List receipts for the authenticated user (paginated).
+     */
+    @GetMapping("/receipts")
+    public ResponseEntity<Page<OcrReceiptResponse>> getReceipts(
+            @AuthenticationPrincipal User user,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+
+        UUID userId = user.getId();
+        log.debug("GET /ocr/receipts - user: {}, page: {}, pageSize: {}", userId, page, pageSize);
+
+        Pageable pageable = PageRequest.of(Math.max(page - 1, 0), pageSize);
+        Page<OcrReceiptResponse> response = ocrService.getReceipts(userId, pageable);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * DELETE /api/v1/ocr/receipts/{id}
+     * Delete a receipt.
+     */
+    @DeleteMapping("/receipts/{id}")
+    public ResponseEntity<Void> deleteReceipt(
+            @AuthenticationPrincipal User user,
+            @PathVariable UUID id) {
+
+        UUID userId = user.getId();
+        log.info("DELETE /ocr/receipts/{} - user: {}", id, userId);
+
+        ocrService.deleteReceipt(userId, id);
+        return ResponseEntity.ok().build();
     }
 }

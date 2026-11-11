@@ -39,12 +39,6 @@ public class ReceiptMediaController {
 
     private final AttachmentUrlSigner attachmentUrlSigner;
     private final TransactionRepository transactionRepository;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     private final ReceiptRepository receiptRepository;
     private final ChildSpendReceiptAccess childSpendReceiptAccess;
 
@@ -90,9 +84,56 @@ public class ReceiptMediaController {
             @RequestParam(required = false) Long expires,
             @RequestParam(required = false) String signature,
             @RequestParam(defaultValue = "false") boolean thumbnail,
+            @AuthenticationPrincipal User currentUser) throws IOException {
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        if (filename == null || filename.isBlank()
+                || filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        String canonicalPath = "/uploads/receipts/" + filename;
+
+        if (uid != null || expires != null || signature != null) {
+            if (uid == null || expires == null || signature == null
+                    || (currentUser != null && !currentUser.getId().equals(uid))
+                    || !attachmentUrlSigner.isValidReceipt(filename, uid, expires, signature, thumbnail)
+                    || !isOwner(canonicalPath, uid)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
+        } else if (currentUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        } else if (!isOwner(canonicalPath, currentUser.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
+        return readFile(filename, thumbnail);
+    }
+
+    private ResponseEntity<Resource> readFile(String filename, boolean thumbnail) throws IOException {
+        Path resolved = RECEIPT_ROOT.resolve(filename).normalize();
+        if (!RECEIPT_ROOT.equals(resolved.getParent())
+                || !Files.isRegularFile(resolved, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Path served = thumbnail ? MediaThumbnails.existing(resolved).orElse(null) : resolved;
+        if (served == null) return ResponseEntity.notFound().build();
+        Resource resource = new UrlResource(served.toUri());
+        MediaType mediaType = MediaTypeFactory.getMediaType(served.getFileName().toString())
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("Referrer-Policy", "no-referrer")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(resource);
+    }
+
+    private boolean isOwner(String canonicalPath, UUID userId) {
+        return transactionRepository.existsByUploadedReceiptPathAndReceiptUrlAndUserIdAndDeletedAtIsNull(
+                        canonicalPath, canonicalPath, userId)
+                || receiptRepository.existsByImageUrlAndUserId(canonicalPath, userId);
     }
 }
