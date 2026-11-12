@@ -388,12 +388,6 @@ export function InvoiceOcrScreen({ onCancel, onNotify }: Props) {
       setSubmitting(false);
     }
   };
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
 
   const [receiptToDeleteId, setReceiptToDeleteId] = useState<string | null>(null);
   const [isDeletingReceipt, setIsDeletingReceipt] = useState(false);
@@ -811,10 +805,499 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                             const isAiRecommended = scanResult?.aiCategoryName?.toLowerCase() === c.name.toLowerCase();
                             return (
                               <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCategoryId(c.id);
+                                  setIsCategoryDropdownOpen(false);
+                                }}
+                                className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-left transition text-xs font-semibold cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#007F53] dark:text-emerald-300 font-bold border border-emerald-200/80 dark:border-emerald-800/60'
+                                    : 'text-gray-700 dark:text-slate-200 hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 border border-transparent'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className="grid size-5 shrink-0 place-items-center rounded-md"
+                                    style={{ backgroundColor: 'rgba(244, 63, 94, 0.15)', color: '#f43f5e' }}
+                                  >
+                                    <FinanceIcon
+                                      name={resolveCategoryIconName(c.icon, 'EXPENSE', c.name)}
+                                      size={11}
+                                      color="#f43f5e"
+                                    />
+                                  </span>
+                                  <span className="truncate">{c.name}</span>
+                                </div>
+                                {isAiRecommended && (
+                                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5 shrink-0">
+                                    <FinanceIcon name="spark" size={9} />
+                                    AI
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                  {/* Custom Tài khoản thanh toán Dropdown */}
+                  <div ref={accountDropdownRef} className="relative flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] font-bold text-gray-700 dark:text-slate-300">
+                        Tài khoản thanh toán
+                      </span>
+                      {(selectedAccountObj || selectedGroupFund) && (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                          {Number(selectedGroupFund ? selectedGroupFundBalance : (selectedAccountObj?.balance || 0)).toLocaleString('vi-VN')}{' '}
+                          {selectedGroupFund ? (selectedGroupFund.baseCurrency || 'VND') : (selectedAccountObj?.currencyCode || 'VND')}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isSelectedReceiptPaid || isChildAccount}
+                      onClick={() => {
+                        if (isSelectedReceiptPaid || isChildAccount) return;
+                        setIsAccountDropdownOpen((prev) => !prev);
+                        setIsCategoryDropdownOpen(false);
+                      }}
+                      className={`h-[42px] w-full rounded-[13px] border px-3 text-left transition flex items-center justify-between ${
+                        isSelectedReceiptPaid || isChildAccount ? 'cursor-default opacity-80' : 'cursor-pointer'
+                      } ${
+                        isAccountDropdownOpen
+                          ? 'border-[#007F53] dark:border-emerald-500 bg-white dark:!bg-[#1F2937] ring-2 ring-[#007F53]/20'
+                          : 'border-[#e1ece4] dark:border-white/10 bg-[#F8FAFC] dark:!bg-[#111827] hover:bg-white dark:hover:!bg-[#1F2937] hover:border-[#c4dacf]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {(() => {
+                          if (selectedGroupFund) {
+                            return (
+                              <div className="size-6 rounded-lg bg-emerald-100/80 dark:bg-emerald-950 text-[#007F53] dark:text-emerald-300 grid place-items-center shrink-0">
+                                <FinanceIcon name="users" size={13} />
+                              </div>
+                            );
+                          }
+                          const preset = selectedAccountObj
+                            ? findBankOrWalletPreset(selectedAccountObj.bank?.id || selectedAccountObj.name)
+                            : undefined;
+                          if (preset?.logoUrl) {
+                            return (
+                              <span className="flex size-6 shrink-0 items-center justify-center rounded-lg !bg-white dark:!bg-white p-0.5 border border-gray-200 dark:border-white/20 overflow-hidden">
+                                <img src={preset.logoUrl} alt={preset.shortName} className="size-full object-contain scale-110" />
+                              </span>
+                            );
+                          }
+                          return (
+                            <div className="size-6 rounded-lg bg-emerald-100/80 dark:bg-emerald-950 text-[#007F53] dark:text-emerald-300 grid place-items-center shrink-0">
+                              <FinanceIcon name="wallet" size={13} />
+                            </div>
+                          );
+                        })()}
+                        <div className="min-w-0 truncate">
+                          <span className="text-xs font-bold text-gray-800 dark:text-white">
+                            {selectedGroupFund
+                              ? `Quỹ chung · ${selectedGroupFund.name}`
+                              : selectedAccountObj?.name || 'Chọn tài khoản'}
+                          </span>
+                        </div>
+                      </div>
+                      <FinanceIcon
+                        name="arrow"
+                        size={12}
+                        className={`rotate-90 text-gray-400 transition-transform duration-200 shrink-0 ${
+                          isAccountDropdownOpen ? '-rotate-90 text-[#007F53] dark:text-emerald-400' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {/* Popup Menu */}
+                    {isAccountDropdownOpen && (
+                      <div className="absolute top-full left-0 right-0 mt-1 z-50 max-h-64 overflow-y-auto rounded-xl border border-[#d8e3dc] dark:border-slate-700 bg-white dark:bg-[#111827] p-1.5 shadow-xl animate-fadeIn">
+                        <div className="flex flex-col gap-1">
+                          {accounts.map((a) => {
+                            const isSelected = !selectedGroupFundId && a.id === selectedAccountId;
+                            return (
+                              <button
+                                key={a.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedAccountId(a.id);
+                                  setSelectedGroupFundId('');
+                                  setIsAccountDropdownOpen(false);
+                                }}
+                                className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-left transition text-xs cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#007F53] dark:text-emerald-300 font-bold border border-emerald-200/80 dark:border-emerald-800/60'
+                                    : 'text-gray-700 dark:text-slate-200 hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 border border-transparent'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {(() => {
+                                    const preset = findBankOrWalletPreset(a.bank?.id || a.name);
+                                    if (preset?.logoUrl) {
+                                      return (
+                                        <span className="flex size-5 shrink-0 items-center justify-center rounded-md !bg-white dark:!bg-white p-0.5 border border-gray-200 dark:border-white/20 overflow-hidden">
+                                          <img src={preset.logoUrl} alt={preset.shortName} className="size-full object-contain scale-110" />
+                                        </span>
+                                      );
+                                    }
+                                    return <FinanceIcon name="wallet" size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;
+                                  })()}
+                                  <span className="truncate font-semibold">{a.name}</span>
+                                </div>
+                                <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-400 shrink-0">
+                                  {Number(a.balance || 0).toLocaleString('vi-VN')} {a.currencyCode || 'VND'}
+                                </span>
+                              </button>
+                            );
+                          })}
+
+                          {groups.length > 0 && (
+                            <>
+                              <p className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide text-[#64748B] dark:text-slate-400">
+                                Quỹ chung của nhóm
+                              </p>
+                              {groups.map((group) => {
+                                const isSelected = selectedGroupFundId === group.id;
+                                const fundBal = groupFunds[group.id]?.balance || 0;
+                                return (
+                                  <button
+                                    key={group.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedGroupFundId(group.id);
+                                      setSelectedAccountId('');
+                                      setIsAccountDropdownOpen(false);
+                                    }}
+                                    className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-left transition text-xs cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#007F53] dark:text-emerald-300 font-bold border border-emerald-200/80 dark:border-emerald-800/60'
+                                        : 'text-gray-700 dark:text-slate-200 hover:bg-[#F1F5F9] dark:hover:bg-slate-800/80 border border-transparent'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <FinanceIcon name="users" size={13} className="text-[#007F53] dark:text-emerald-400 shrink-0" />
+                                      <span className="truncate font-semibold">Quỹ · {group.name}</span>
+                                    </div>
+                                    <span className="text-[11px] font-bold text-[#007F53] dark:text-emerald-400 shrink-0">
+                                      {Number(fundBal).toLocaleString('vi-VN')} {group.baseCurrency || 'VND'}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Ngày hóa đơn */}
+                  <label className="ocr-field-label">
+                    <span>Ngày hóa đơn</span>
+                    <div className={isSelectedReceiptPaid ? 'pointer-events-none opacity-80' : ''}>
+                      <DatePicker
+                        value={date.length === 10 ? date : ''}
+                        onChange={(newVal) => !isSelectedReceiptPaid && setDate(newVal)}
+                        placeholder="dd/mm/yyyy"
+                      />
+                    </div>
+                  </label>
+
+                  {/* Giờ giao dịch */}
+                  <div className="ocr-field-label">
+                    <span>Giờ giao dịch</span>
+                    <TimePicker24h
+                      value={time}
+                      onChange={(newTime) => !isSelectedReceiptPaid && setTime(newTime)}
+                      readOnly={isSelectedReceiptPaid}
+                      disabled={isSelectedReceiptPaid}
+                    />
+                  </div>
+
+                  {/* Ghi chú */}
+                  <label className="ocr-field-label sm:col-span-2">
+                    <span>Ghi chú thêm</span>
+                    <textarea
+                      rows={2}
+                      value={note}
+                      onChange={(e) => !isSelectedReceiptPaid && setNote(e.target.value)}
+                      readOnly={isSelectedReceiptPaid}
+                      disabled={isSelectedReceiptPaid}
+                      placeholder="Nhập ghi chú chi tiết hóa đơn..."
+                      className="ocr-field-control"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Form Action Footer — ẩn hoàn toàn nút thao tác nếu hóa đơn đã tạo giao dịch */}
+              {!isSelectedReceiptPaid && (
+                <div className="ocr-form-footer">
+                  {scanResult && (
+                    <button
+                      type="button"
+                      onClick={resetCurrentScan}
+                      disabled={submitting}
+                      className="ocr-btn-reset"
+                    >
+                      Xóa form
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmTransaction}
+                    disabled={submitting || !scanResult}
+                    className="ocr-btn-submit"
+                  >
+                    {submitting ? (
+                      <>
+                        <span className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                        <span>Đang lưu...</span>
+                      </>
+                    ) : (
+                      <>
+                        <FinanceIcon name="plus" size={14} />
+                        <span>Xác nhận &amp; Lưu giao dịch</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: HISTORY CONTENT */}
+          {activeRightTab === 'HISTORY' && (
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              {/* Search & Filter Bar */}
+              <div className="ocr-history-filter-bar">
+                <div className="relative">
+                  <FinanceIcon
+                    name="search"
+                    size={13}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  />
+                  <input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Tìm theo tên quán, danh mục..."
+                    className="ocr-field-control !h-8 !pl-8 !text-xs"
+                  />
+                </div>
+
+                <div className="ocr-filter-track">
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTab('ALL')}
+                    className={`ocr-filter-pill ${historyTab === 'ALL' ? 'is-active' : ''}`}
+                  >
+                    Tất cả
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTab('PAID')}
+                    className={`ocr-filter-pill ${historyTab === 'PAID' ? 'is-active' : ''}`}
+                  >
+                    Đã tạo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTab('DRAFT')}
+                    className={`ocr-filter-pill ${historyTab === 'DRAFT' ? 'is-active' : ''}`}
+                  >
+                    Chưa tạo
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Receipts List */}
+              <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2">
+                {loadingReceipts ? (
+                  <div className="py-12 text-center text-xs text-[#64748B] flex flex-col items-center gap-2">
+                    <span className="size-5 rounded-full border-2 border-[#007F53] border-t-transparent animate-spin" />
+                    <span>Đang tải danh sách hóa đơn...</span>
+                  </div>
+                ) : filteredReceipts.length === 0 ? (
+                  <div className="py-12 text-center flex flex-col items-center justify-center gap-2 text-gray-400">
+                    <div className="size-10 rounded-full bg-gray-100 dark:bg-slate-800 grid place-items-center text-gray-400">
+                      <FinanceIcon name="receipt" size={18} />
+                    </div>
+                    <p className="text-xs font-semibold text-gray-600 dark:text-slate-400">
+                      {recentReceipts.length === 0 ? 'Chưa có hóa đơn nào' : 'Không tìm thấy hóa đơn'}
+                    </p>
+                  </div>
+                ) : (
+                  filteredReceipts.map((r) => {
+                    const isPaid = Boolean(r.transactionId || r.isProcessed);
+                    const isSelected = scanResult?.id === r.id;
+
+                    return (
+                      <div
+                        key={r.id}
+                        onClick={() => {
+                          handleSelectRecentReceipt(r);
+                          if (isPaid) {
+                            setActiveRightTab('FORM');
+                          }
+                        }}
+                        className={`ocr-history-item ${isSelected ? 'is-selected' : ''}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {/* Receipt Image Thumbnail */}
+                            {r.imageUrl ? (
+                              <LazyMediaImage
+                                src={r.id === scanResult?.id && previewUrl?.startsWith('blob:')
+                                  ? previewUrl : r.thumbnailUrl || r.imageUrl}
+                                alt={r.merchantName || 'Hóa đơn'}
+                                className="ocr-history-thumb"
+                              />
+                            ) : (
+                              <div className="ocr-thumb-placeholder">
+                                <FinanceIcon name="receipt" size={16} />
+                              </div>
+                            )}
+
+                            <div className="min-w-0">
+                              <h4 className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                {r.merchantName || 'Hóa đơn chưa đặt tên'}
+                              </h4>
+                              <span className="text-[10px] text-gray-400 dark:text-slate-400 block font-mono">
+                                {[formatIsoToDdMmYyyy(r.transactionDate), r.transactionTime?.slice(0, 5)].filter(Boolean).join(' · ') || 'Không rõ thời gian'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {r.imageUrl && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (r.id !== scanResult?.id || !previewUrl?.startsWith('blob:')) {
+                                    setPreviewUrl(r.imageUrl || null);
+                                  }
+                                  setLightboxOpen(true);
+                                }}
+                                className="size-7 rounded-lg text-gray-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-slate-800 grid place-items-center transition"
+                                title="Xem ảnh to"
+                              >
+                                <FinanceIcon name="eye" size={13} />
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteReceipt(e, r.id)}
+                              className="size-7 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 grid place-items-center transition"
+                              title="Xóa hóa đơn"
+                            >
+                              <FinanceIcon name="delete" size={13} />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-[#E2E8F0] dark:border-slate-800/80 pt-1.5 text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            {r.aiCategoryName && (
+                              <span className="rounded-md bg-gray-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9px] font-semibold text-gray-600 dark:text-slate-300">
+                                {r.aiCategoryName}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold ${
+                                isPaid
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-[#007F53] dark:text-emerald-300'
+                                  : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {isPaid ? 'Đã tạo GD' : 'Chưa tạo'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-xs text-[#007F53] dark:text-emerald-400">
+                              {r.totalAmount != null ? `-${Number(r.totalAmount).toLocaleString('vi-VN')} ₫` : '—'}
+                            </span>
+
+                            {isSelected && !isPaid && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectRecentReceipt(r);
+                                  setActiveRightTab('FORM');
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-[#007F53] text-white text-[10px] font-bold hover:bg-[#004D3B] transition flex items-center gap-1 shadow-2xs"
+                                title="Mở biểu mẫu để chỉnh sửa hoặc lưu giao dịch"
+                              >
+                                <span>Vào form</span>
+                                <FinanceIcon name="arrow" size={10} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* LIGHTBOX MODAL: Full Screen Image Preview */}
+      {lightboxOpen && previewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md cursor-zoom-out"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div
+            className="fixed top-4 right-4 z-50 flex items-center gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              className="size-11 rounded-full bg-white/20 hover:bg-white/35 text-white grid place-items-center transition backdrop-blur-sm cursor-pointer shadow-lg"
+              title="Đóng"
+              aria-label="Đóng xem ảnh hóa đơn"
+            >
+              <FinanceIcon name="close" size={18} />
+            </button>
+          </div>
+
+          <div className="relative max-w-4xl max-h-[90vh] flex flex-col items-center">
+            <img
+              src={previewUrl}
+              alt="Hóa đơn phóng to"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl border border-white/10 select-none"
+            />
+          </div>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        isOpen={Boolean(receiptToDeleteId)}
+        title="Xóa bản ghi hóa đơn?"
+        subtitle="Hành động này không thể hoàn tác"
+        message="Bạn có chắc chắn muốn xóa bản ghi hóa đơn này khỏi lịch sử?"
+        isDeleting={isDeletingReceipt}
+        onConfirm={confirmDeleteReceipt}
+        onClose={() => !isDeletingReceipt && setReceiptToDeleteId(null)}
+      />
+    </main>
+  );
+}
+

@@ -22,12 +22,6 @@ export interface OcrReceiptResult {
 
 export interface OcrReceiptListResponse {
   /** Normalized receipts array (always present after getReceipts()) */
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   receipts: OcrReceiptResult[];
   /** Spring Page raw content field */
   content?: OcrReceiptResult[];
@@ -53,10 +47,34 @@ export const ocrApi = {
     formData.append('image', file);
     const res = await api.post<OcrReceiptResult>('/ocr/receipts', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000, // 120s — OCR có thể mất thời gian với ảnh phức tạp
+    });
+    return res.data;
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  createTransaction: async (payload: CreateTransactionFromOcrPayload): Promise<any> => {
+    const res = await api.post(`/ocr/receipts/${payload.receiptId}/create-transaction`, {
+      receiptId: payload.receiptId,
+      accountId: payload.accountId,
+      categoryId: payload.categoryId,
+      description: payload.description,
+      note: payload.note,
+      overrideAmount: payload.overrideAmount,
+    });
+    return res.data;
+  },
+
+  getReceipts: async (page = 1, pageSize = 20): Promise<OcrReceiptListResponse> => {
+    const res = await api.get<OcrReceiptListResponse>('/ocr/receipts', {
+      params: { page, pageSize },
+    });
+    const raw = res.data;
+    // Normalize: Spring Page uses 'content'; provide a unified 'receipts' alias
+    const items: OcrReceiptResult[] = raw.content ?? raw.receipts ?? [];
+    return { ...raw, receipts: items, content: items };
+  },
+
+  deleteReceipt: async (id: string): Promise<void> => {
+    await api.delete(`/ocr/receipts/${id}`);
+  },
 };
