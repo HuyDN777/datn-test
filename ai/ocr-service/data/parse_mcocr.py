@@ -53,12 +53,6 @@ def fix_encoding(s: str) -> str:
     except (UnicodeDecodeError, UnicodeEncodeError):
         return s
 
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
 
 def parse_amount(token: str):
     """Chuyển chuỗi tiền → int, trả None nếu không hợp lệ."""
@@ -118,7 +112,73 @@ def parse_row(row) -> dict:
 
         # TOTAL_COST → lấy số lớn nhất trong tất cả các nhãn TOTAL
         if "TOTAL" in label:
+            v = extract_total(text)
+            if v is not None:
+                total = max(total, v) if total is not None else v
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    # Đường dẫn ảnh tương đối từ thư mục ocr-service/
+    img_path = str(TRAIN_DIR / row["img_id"])
+
+    return {
+        "filename": row["img_id"],
+        "img_path": img_path,
+        "merchant": merchant,
+        "date":     date_str,
+        "total":    total,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+def main():
+    print(f"Đọc file: {SRC_CSV}")
+    df = pd.read_csv(SRC_CSV, dtype=str)
+    print(f"  Tổng số dòng: {len(df)}")
+
+    # Lọc theo chất lượng ảnh
+    if MIN_QUALITY > 0:
+        df["anno_image_quality"] = pd.to_numeric(df["anno_image_quality"], errors="coerce")
+        before = len(df)
+        df = df[df["anno_image_quality"] >= MIN_QUALITY].copy()
+        print(f"  Sau lọc chất lượng >= {MIN_QUALITY}: {len(df)} ảnh (bỏ {before - len(df)})")
+
+    # Chỉ giữ ảnh thực sự tồn tại trong thư mục
+    df["_exists"] = df["img_id"].apply(lambda fn: (TRAIN_DIR / fn).exists())
+    missing = (~df["_exists"]).sum()
+    if missing > 0:
+        print(f"  [WARN] {missing} ảnh không tìm thấy trong {TRAIN_DIR} — bỏ qua.")
+    df = df[df["_exists"]].drop(columns=["_exists"]).reset_index(drop=True)
+    print(f"  Ảnh tồn tại và sẽ dùng: {len(df)}")
+
+    # Parse từng dòng
+    print("Đang parse các trường...")
+    records = [parse_row(row) for _, row in df.iterrows()]
+    out = pd.DataFrame(records)
+
+    # Thống kê
+    n = len(out)
+    print(f"\n  Tổng ảnh      : {n}")
+    print(f"  Có merchant   : {out['merchant'].notna().sum()} ({out['merchant'].notna().mean():.0%})")
+    print(f"  Có date       : {out['date'].notna().sum()} ({out['date'].notna().mean():.0%})")
+    print(f"  Có total      : {out['total'].notna().sum()} ({out['total'].notna().mean():.0%})")
+
+    # Chia dev/test ngẫu nhiên, stratify không bắt buộc ở đây
+    random.seed(RANDOM_SEED)
+    indices = list(range(n))
+    random.shuffle(indices)
+    n_dev = int(n * DEV_RATIO)
+    dev_set = set(indices[:n_dev])
+    out["split"] = ["dev" if i in dev_set else "test" for i in range(n)]
+    print(f"\n  Tập dev  : {n_dev} ảnh")
+    print(f"  Tập test : {n - n_dev} ảnh")
+
+    # Lưu
+    out.to_csv(OUT_CSV, index=False, encoding="utf-8-sig")
+    print(f"\n✅ Đã lưu: {OUT_CSV}")
+    print("\nVí dụ 5 dòng đầu:")
+    print(out[["filename", "merchant", "date", "total", "split"]].head().to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

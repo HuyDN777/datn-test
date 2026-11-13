@@ -23,12 +23,6 @@ Chạy: python data/resplit_data.py
 import random
 from pathlib import Path
 
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
 import pandas as pd
 
 SRC_CSV   = Path("data/labels.csv")
@@ -56,7 +50,35 @@ def main():
     random.shuffle(indices)
 
     n_train = int(n * TRAIN_RATIO)
+    n_val   = int(n * VAL_RATIO)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    new_split = [""] * n
+    for rank, idx in enumerate(indices):
+        if rank < n_train:
+            new_split[idx] = "train"
+        elif rank < n_train + n_val:
+            new_split[idx] = "val"
+        else:
+            new_split[idx] = "test"
+
+    df["split"] = new_split
+
+    print(f"Phân bố mới:")
+    vc = df["split"].value_counts()
+    for s in ["train", "val", "test"]:
+        c = vc.get(s, 0)
+        print(f"  {s:5s}: {c:4d} ({c/n*100:.1f}%)")
+
+    df.to_csv(OUT_CSV, index=False, encoding="utf-8-sig")
+    print(f"\n✅ Đã lưu: {OUT_CSV}")
+    print("\nLưu ý: split_old giữ nguyên phân bố cũ (dev/test 30/70) để tham chiếu")
+
+    # Ghi danh sách ảnh từng split để kiểm soát
+    for s in ["train", "val", "test"]:
+        fnames = df[df["split"] == s]["filename"].tolist()
+        Path(f"data/split_{s}.txt").write_text("\n".join(fnames), encoding="utf-8")
+        print(f"  split_{s}.txt: {len(fnames)} ảnh")
+
+
+if __name__ == "__main__":
+    main()
