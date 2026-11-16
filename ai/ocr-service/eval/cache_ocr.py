@@ -28,12 +28,6 @@ import cv2
 import pandas as pd
 
 from app.ocr_engine import OCREngine
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
 from app.preprocess import preprocess, rotate_to_portrait
 
 CACHE_DIR = Path("eval/ocr_cache")
@@ -67,7 +61,43 @@ def cache_one(img_path: str, engine: OCREngine, overwrite: bool = False) -> dict
         "items": items,
     }
     out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"status": "ok", "file": fname, "n_items": len(items)}
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--split", choices=["train", "test", "dev", "all"], default="all")
+    parser.add_argument("--overwrite", action="store_true")
+    args = parser.parse_args()
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+    df = pd.read_csv("data/labels.csv", dtype=str)
+    if args.split != "all" and "split" in df.columns:
+        df = df[df["split"] == args.split].reset_index(drop=True)
+
+    print(f"Sẽ cache {len(df)} ảnh → {CACHE_DIR}/")
+    engine = OCREngine()
+
+    ok = skip = err = 0
+    for i, row in df.iterrows():
+        img_path = row.get("img_path") or f"data/images/{row['filename']}"
+        result = cache_one(img_path, engine, overwrite=args.overwrite)
+
+        if result["status"] == "ok":
+            ok += 1
+        elif result["status"] == "skip":
+            skip += 1
+        else:
+            err += 1
+            print(f"  [ERR] {result['file']}: {result.get('msg')}")
+
+        if (i + 1) % 50 == 0:
+            print(f"  {i+1}/{len(df)} — ok={ok} skip={skip} err={err}")
+
+    print(f"\n✅ Xong: ok={ok}, skip={skip}, err={err}")
+    print(f"Cache tại: {CACHE_DIR.resolve()}")
+
+
+if __name__ == "__main__":
+    main()

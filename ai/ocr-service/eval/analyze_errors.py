@@ -65,12 +65,6 @@ def classify_total_error(pred_total, true_total, lines) -> str:
 
 
 def classify_date_error(pred_date, true_date, lines) -> str:
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     if true_date is None:
         return "no_label"
     if pred_date == true_date:
@@ -144,7 +138,89 @@ def main():
 
         # Phân loại lỗi date
         dat_cat = classify_date_error(pred_date, true_date, lines)
+        date_cats[dat_cat] = date_cats.get(dat_cat, 0) + 1
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+        # Merchant
+        m_sim = float(row.get("merchant_sim", 0) or 0)
+        m_cat = "correct" if m_sim >= 80 else (
+            "no_label" if not str(row.get("true_merchant","")).strip() else "wrong"
+        )
+        merchant_cats[m_cat] = merchant_cats.get(m_cat, 0) + 1
+
+        if tot_cat not in ("correct", "no_label") or dat_cat not in ("correct", "no_label"):
+            rows.append({
+                "filename":   fname,
+                "split":      row.get("split",""),
+                "total_cat":  tot_cat,
+                "date_cat":   dat_cat,
+                "pred_total": pred_total,
+                "true_total": true_total,
+                "pred_date":  pred_date,
+                "true_date":  true_date,
+                "pred_merchant": row.get("pred_merchant",""),
+                "true_merchant": row.get("true_merchant",""),
+                "merchant_sim":  m_sim,
+            })
+
+    n = len(det)
+    print("=" * 60)
+    print("PHÂN LOẠI LỖI TỔNG TIỀN:")
+    print("=" * 60)
+    for cat, cnt in sorted(total_cats.items(), key=lambda x: -x[1]):
+        pct = cnt / n * 100
+        action = {
+            "correct":       "✅ Đúng",
+            "no_label":      "⬜ Không có nhãn",
+            "ocr_missing":   "❌ OCR sai ký tự → không sửa được",
+            "wrong_line_kw": "🔧 Chọn sai dòng (có keyword) → cải thiện được",
+            "wrong_line_nokw":"🔧 Chọn sai dòng (không keyword) → cải thiện được",
+            "null_pred":     "🔧 Trả None dù có số → cải thiện được",
+            "format_error":  "🔧 Lỗi parse format → cải thiện được",
+        }.get(cat, cat)
+        print(f"  {cat:22s}: {cnt:4d} ({pct:5.1f}%)  {action}")
+
+    print()
+    print("=" * 60)
+    print("PHÂN LOẠI LỖI NGÀY:")
+    print("=" * 60)
+    for cat, cnt in sorted(date_cats.items(), key=lambda x: -x[1]):
+        pct = cnt / n * 100
+        action = {
+            "correct":        "✅ Đúng",
+            "no_label":       "⬜ Không có nhãn",
+            "ocr_missing":    "❌ OCR không đọc được ngày",
+            "null_pred":      "🔧 Trả None dù có ngày",
+            "ocr_digit_error":"❌ OCR đọc sai chữ số ngày",
+        }.get(cat, cat)
+        print(f"  {cat:22s}: {cnt:4d} ({pct:5.1f}%)  {action}")
+
+    print()
+    print("=" * 60)
+    print("PHÂN LOẠI MERCHANT:")
+    print("=" * 60)
+    for cat, cnt in sorted(merchant_cats.items(), key=lambda x: -x[1]):
+        pct = cnt / n * 100
+        print(f"  {cat:22s}: {cnt:4d} ({pct:5.1f}%)")
+
+    # Lưu chi tiết lỗi
+    out = pd.DataFrame(rows)
+    out_path = f"eval/error_analysis_{args.split}.csv"
+    out.to_csv(out_path, index=False, encoding="utf-8-sig")
+    print(f"\n✅ Chi tiết {len(rows)} ảnh lỗi → {out_path}")
+
+    # In top 20 ca sai total có thể sửa được
+    fixable = out[out["total_cat"].isin(["wrong_line_kw", "wrong_line_nokw", "null_pred"])]
+    if len(fixable) > 0:
+        print(f"\n--- Top 20 ca total sai CÓ THỂ SỬA ({len(fixable)} ca) ---")
+        for _, r in fixable.head(20).iterrows():
+            _, lines = get_lines(r["filename"])
+            if lines is None: continue
+            print(f"\n[{r['total_cat']}] pred={r['pred_total']} true={r['true_total']} | {r['filename']}")
+            for i, l in enumerate(lines):
+                nums = find_numbers(l)
+                if nums or any(k in strip_accents(l) for k in ["tong","thanh","total"]):
+                    print(f"  [{i:02d}] nums={nums} | {l[:80]}")
+
+
+if __name__ == "__main__":
+    main()
