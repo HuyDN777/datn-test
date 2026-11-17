@@ -73,12 +73,6 @@ def _insufficient(user_id: str, tx_count: int, income: Decimal, expense: Decimal
             "standard": "Chưa đủ dữ liệu để đánh giá 50/30/20.",
         },
         "dining_analysis": {"dining_amount": 0.0, "dining_percentage": 0.0, "is_heavy": False},
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
         "temporal_patterns": {
             "eom_surge_ratio": 0.0, "has_eom_spike": False,
             "weekend_percentage": 0.0, "night_transactions": 0, "night_percentage": 0.0,
@@ -159,7 +153,98 @@ class BehaviorProfiler:
                     name = row.name or "Khác"
                     by_category[name] = by_category.get(name, Decimal("0")) + amount
                     if bool(row.is_essential): needs += amount
+                    else: wants += amount
+                    if row.name is None:
+                        unclassified_expense += amount
+                    normalized_name = name.casefold()
+                    if "ăn uống" in normalized_name or "food" in normalized_name: food += amount
+                    local_dt = _local(row.occurred_at)
+                    if local_dt.weekday() >= 5: weekend += amount
+                    if local_dt.hour >= 22 or local_dt.hour <= 5:
+                        night += amount
+                        night_count += 1
+                    last_day = calendar.monthrange(local_dt.year, local_dt.month)[1]
+                    if local_dt.day > last_day - 7: eom += amount
+                    else: rest += amount
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+                start, end = min(local_dates).date(), max(local_dates).date()
+                eom_days = rest_days = 0
+                cursor = start
+                while cursor <= end:
+                    last_day = calendar.monthrange(cursor.year, cursor.month)[1]
+                    if cursor.day > last_day - 7: eom_days += 1
+                    else: rest_days += 1
+                    cursor += timedelta(days=1)
+                eom_average = float(eom) / max(1, eom_days)
+                rest_average = float(rest) / max(1, rest_days)
+                eom_ratio = eom_average / rest_average if rest_average > 0 else (1.0 if eom_average == 0 else 2.0)
+                expense_float = float(expense)
+                needs_income_ratio = float(needs / income) if income > 0 else 0.0
+                wants_income_ratio = float(wants / income) if income > 0 else 0.0
+                dining_ratio = float(food / expense) if expense > 0 else 0.0
+                weekend_ratio = float(weekend / expense) if expense > 0 else 0.0
+                night_ratio = float(night / expense) if expense > 0 else 0.0
+                savings_norm = float(np.clip(((savings_rate if savings_rate is not None else -20.0) + 20.0) / 60.0, 0, 1))
+                vector = np.array([savings_norm, dining_ratio, min(wants_income_ratio, 1.0), min(eom_ratio / 2.0, 1.0), night_ratio])
+                distances = {code: float(np.linalg.norm(vector - np.array(data[4]))) for code, data in PERSONAS.items()}
+                code = min(distances, key=distances.get)
+                if dining_ratio >= 0.36: code = "TIN_DO_AM_THUC"
+                elif savings_rate is not None and savings_rate < 10 and wants_income_ratio > 0.40: code = "VUNG_TAY_QUA_TRAN"
+                elif eom_ratio >= 1.35 and span_days >= 28: code = "CHI_TIEU_CUOI_THANG"
+                elif savings_rate is not None and savings_rate >= 25 and wants_income_ratio <= 0.22: code = "NGUOI_TIET_KIEM"
+                title, tagline, icon, color, _ = PERSONAS[code]
+                affinity = max(0.0, 100.0 * (1.0 - distances[code] / np.sqrt(5.0)))
+
+                if savings_rate is None: savings_label = "Chưa có thu nhập hợp lệ"
+                elif savings_rate < 0: savings_label = "Chi vượt thu"
+                elif savings_rate < 12: savings_label = "Mức tiết kiệm thấp"
+                elif savings_rate < 25: savings_label = "Mức tiết kiệm trung bình"
+                else: savings_label = "Mức tiết kiệm tốt"
+                top_categories = [
+                    {"category": name, "amount": float(amount), "percentage": round(float(amount / expense * 100), 1)}
+                    for name, amount in sorted(by_category.items(), key=lambda item: item[1], reverse=True)[:5]
+                ] if expense > 0 else []
+                findings = []
+                if dining_ratio >= 0.30: findings.append(f"Ăn uống chiếm {dining_ratio * 100:.1f}% tổng chi tiêu quan sát được.")
+                if savings_rate is None: findings.append("Chưa có thu nhập hợp lệ nên không thể kết luận tỷ lệ tiết kiệm.")
+                elif savings_rate < 12: findings.append(f"Tỷ lệ tiết kiệm quan sát được là {savings_rate:.1f}%.")
+                if eom_ratio >= 1.25 and span_days >= 28: findings.append(f"Mức chi/ngày trong 7 ngày cuối tháng cao gấp {eom_ratio:.2f} lần các ngày còn lại.")
+                if weekend_ratio >= 0.38: findings.append(f"Cuối tuần chiếm {weekend_ratio * 100:.1f}% tổng chi tiêu.")
+                if night_count >= 3: findings.append(f"Ghi nhận {night_count} giao dịch ban đêm; đây chỉ là mô tả thời điểm, không phải đánh giá tiêu cực.")
+
+                result = {
+                    "status": "SUCCESS", "user_id": resolved,
+                    "persona": {"code": code, "title": title, "tagline": tagline, "icon": icon, "color": color, "description": tagline, "affinity_score": round(affinity, 1)},
+                    "summary": {"total_income": float(income), "total_expense": expense_float, "net_savings": float(net), "savings_rate": round(savings_rate, 1) if savings_rate is not None else None, "savings_label": savings_label},
+                    "rule_50_30_20": {
+                        "needs_spent": float(needs), "needs_pct": round(needs_income_ratio * 100, 1) if income > 0 else None,
+                        "wants_spent": float(wants), "wants_pct": round(wants_income_ratio * 100, 1) if income > 0 else None,
+                        "savings_spent": float(max(net, Decimal("0"))), "savings_pct": round(max(savings_rate, 0), 1) if savings_rate is not None else None,
+                        "standard": "Mốc tham khảo 50/30/20, không phải yêu cầu bắt buộc.",
+                    },
+                    "dining_analysis": {"dining_amount": float(food), "dining_percentage": round(dining_ratio * 100, 1), "is_heavy": dining_ratio >= 0.35},
+                    "temporal_patterns": {"eom_surge_ratio": round(eom_ratio, 2), "has_eom_spike": eom_ratio >= 1.25 and span_days >= 28, "weekend_percentage": round(weekend_ratio * 100, 1), "night_transactions": night_count, "night_percentage": round(night_ratio * 100, 1)},
+                    "top_categories": top_categories,
+                    "radar_scores": {
+                        "savings_discipline": round(100 * savings_norm),
+                        "needs_control": round(100 * (1 - min(abs(needs_income_ratio - 0.5), 0.5) / 0.5)) if income > 0 else 0,
+                        "lifestyle_moderation": round(100 * (1 - min(wants_income_ratio, 1))),
+                        "temporal_stability": round(100 * (1 - min(abs(eom_ratio - 1) / 1.5, 1))),
+                        "food_moderation": round(100 * (1 - min(dining_ratio, 1))),
+                    },
+                    "metrics": {"transaction_count": len(rows), "expense_count": len(expenses),
+                                "observation_days": span_days, "unclassified_expense": float(unclassified_expense)},
+                    "findings": findings,
+                }
+            _CACHE.set(key, result)
+            timings.log(cache="miss", rows=len(rows))
+            return result
+        except Exception as exc:
+            LOGGER.exception("[AI2] analysis failed")
+            return {"status": "ERROR", "message": "Không thể phân tích hồ sơ hành vi.", "findings": [], "error_type": type(exc).__name__}
+        finally:
+            db.close()
+
+
+profiler = BehaviorProfiler()
+

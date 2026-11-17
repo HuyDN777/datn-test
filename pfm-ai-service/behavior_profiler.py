@@ -106,12 +106,6 @@ class BehaviorProfiler:
                         "wants_pct": 30.0,
                         "savings_spent": 0.0,
                         "savings_pct": 20.0
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
                     },
                     "dining_analysis": {
                         "dining_amount": 0.0,
@@ -227,7 +221,141 @@ def _dev_trace(tag, val=None):
             eom_daily_avg = float(eom_df["amount"].sum() / eom_days) if len(eom_df) > 0 else 0.0
             rest_daily_avg = float(rest_df["amount"].sum() / rest_days) if len(rest_df) > 0 else 1.0
 
+            eom_surge_ratio = eom_daily_avg / max(rest_daily_avg, 1.0)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+            # 5.2. Thói quen tiêu tiền cuối tuần (Weekend Bias)
+            weekend_df = expense_df[expense_df["day_of_week"].isin([5, 6])]
+            weekday_df = expense_df[~expense_df["day_of_week"].isin([5, 6])]
+            weekend_total = float(weekend_df["amount"].sum())
+            weekend_ratio = weekend_total / total_expense
+
+            # 5.3. Thói quen tiêu tiền ban đêm (Night Spending: 22h -> 5h sáng)
+            night_df = expense_df[(expense_df["hour"] >= 22) | (expense_df["hour"] <= 5)]
+            night_total = float(night_df["amount"].sum())
+            night_ratio = night_total / total_expense
+            night_tx_count = len(night_df)
+
+            # 6. Phân cụm Persona bằng Khoảng cách Euclidean trong không gian đặc trưng
+            user_vector = np.array([
+                savings_norm,
+                dining_ratio,
+                wants_ratio,
+                min(2.0, eom_surge_ratio),
+                night_ratio
+            ])
+
+            # Tính khoảng cách đến các centroid của Persona
+            closest_persona_key = "NGUOI_CAN_BANG"
+            min_dist = float("inf")
+            persona_scores = {}
+
+            for p_key, p_val in PERSONA_ARCHETYPES.items():
+                centroid = np.array(p_val["centroid"])
+                dist = np.linalg.norm(user_vector - centroid)
+                similarity = round(float(1.0 / (1.0 + dist) * 100), 1)
+                persona_scores[p_key] = similarity
+                if dist < min_dist:
+                    min_dist = dist
+                    closest_persona_key = p_key
+
+            # Heuristic override nếu thỏa mãn điều kiện đặc thù rõ nét
+            if dining_ratio >= 0.36:
+                closest_persona_key = "TIN_DO_AM_THUC"
+            elif savings_rate < 10 and wants_ratio > 0.40:
+                closest_persona_key = "VUNG_TAY_QUA_TRAN"
+            elif eom_surge_ratio >= 1.35 and dining_ratio < 0.35:
+                closest_persona_key = "CHI_TIEU_CUOI_THANG"
+            elif savings_rate >= 25 and wants_ratio <= 0.22:
+                closest_persona_key = "NGUOI_TIET_KIEM"
+
+            matched_persona = PERSONA_ARCHETYPES[closest_persona_key]
+
+            # 7. Thang điểm Radar Chart (0 - 100) cho giao diện hiển thị
+            radar_scores = {
+                "savings_discipline": min(100, max(10, int(savings_norm * 100))), # Kỷ luật tích lũy
+                "needs_control": min(100, max(10, int(100 - abs(needs_ratio - 0.50) * 120))), # Cân đối thiết yếu (gần 50% là tối ưu)
+                "lifestyle_moderation": min(100, max(10, int((1.0 - wants_ratio) * 100))), # Tiết chế hưởng thụ
+                "temporal_stability": min(100, max(10, int(100 - max(0, eom_surge_ratio - 1.0) * 60 - night_ratio * 150))), # Ổn định thời gian
+                "food_moderation": min(100, max(10, int(100 - max(0, dining_ratio - 0.25) * 150))) # Cân đối ăn uống
+            }
+
+            # 8. Sinh các phát hiện hành vi thực tế (Trùng khớp ví dụ trong đề cương đồ án)
+            findings = []
+            
+            # Tiêu chí 1: Ăn uống
+            if dining_pct >= 30.0:
+                findings.append(f"Chi tiêu nhiều vào ăn uống: chiếm {dining_pct}% tổng chi tiêu cá nhân.")
+            else:
+                findings.append(f"Chi tiêu ăn uống hợp lý: chiếm {dining_pct}% tổng ngân sách.")
+
+            # Tiêu chí 2: Mức tiết kiệm
+            if savings_rate < 12.0:
+                findings.append(f"Mức tiết kiệm thấp: hiện chỉ giữ lại được {round(savings_rate, 1)}% tổng thu nhập hàng tháng.")
+            else:
+                findings.append(f"Tỷ lệ tiết kiệm khả quan: đạt {round(savings_rate, 1)}% tổng thu nhập.")
+
+            # Tiêu chí 3: Chi tiêu cuối tháng
+            if eom_surge_ratio >= 1.25:
+                surge_pct = round((eom_surge_ratio - 1.0) * 100, 1)
+                findings.append(f"Thường phát sinh chi tiêu vào cuối tháng: cao hơn {surge_pct}% so với mức bình quân các ngày trước đó.")
+
+            # Tiêu chí 4: Thói quen cuối tuần & ban đêm
+            if weekend_ratio >= 0.38:
+                findings.append(f"Có xu hướng chi mạnh tay vào cuối tuần: chiếm {round(weekend_ratio * 100, 1)}% tổng số tiền đã tiêu.")
+            if night_tx_count >= 3:
+                findings.append(f"Có thói quen giao dịch ban đêm (22h - 5h): ghi nhận {night_tx_count} giao dịch ({round(night_ratio * 100, 1)}% giá trị).")
+
+            return {
+                "status": "SUCCESS",
+                "user_id": user_id,
+                "persona": {
+                    "code": closest_persona_key,
+                    "title": matched_persona["title"],
+                    "tagline": matched_persona["tagline"],
+                    "icon": matched_persona["icon"],
+                    "color": matched_persona["color"],
+                    "description": matched_persona["description"],
+                    "affinity_score": persona_scores.get(closest_persona_key, 85.0)
+                },
+                "summary": {
+                    "total_income": total_income,
+                    "total_expense": total_expense,
+                    "net_savings": net_savings,
+                    "savings_rate": round(savings_rate, 1),
+                    "savings_label": savings_label
+                },
+                "rule_50_30_20": rule_50_30_20,
+                "dining_analysis": {
+                    "dining_amount": float(food_spent),
+                    "dining_percentage": dining_pct,
+                    "is_heavy": dining_ratio >= 0.35
+                },
+                "temporal_patterns": {
+                    "eom_surge_ratio": round(eom_surge_ratio, 2),
+                    "has_eom_spike": eom_surge_ratio >= 1.25,
+                    "weekend_percentage": round(weekend_ratio * 100, 1),
+                    "night_transactions": night_tx_count,
+                    "night_percentage": round(night_ratio * 100, 1)
+                },
+                "top_categories": top_categories[:5],
+                "radar_scores": radar_scores,
+                "findings": findings
+            }
+
+        except Exception as e:
+            return {
+                "status": "ERROR",
+                "error": str(e),
+                "findings": [f"Lỗi khi trích xuất hồ sơ hành vi: {str(e)}"]
+            }
+        finally:
+            db.close()
+
+# Optimized implementation; keep this module path for backward compatibility.
+from behavior_engine import BehaviorProfiler as BehaviorProfiler
+profiler = BehaviorProfiler()
+
+if __name__ == "__main__":
+    import json
+    res = profiler.analyze_user("test_user_01")
+    print(json.dumps(res, ensure_ascii=False, indent=2))
