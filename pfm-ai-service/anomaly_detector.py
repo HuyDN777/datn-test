@@ -73,12 +73,6 @@ class AnomalyDetector:
                     [100000.0, 18.0, 4.0, 1.2, 0.0],
                     [35000.0, 8.0, 1.0, 0.8, 0.0],
                     [150000.0, 20.0, 5.0, 1.5, 0.0],
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
                     [45000.0, 11.0, 3.0, 0.9, 0.0],
                     [200000.0, 19.0, 6.0, 2.0, 0.0],
                     [60000.0, 13.0, 0.0, 1.1, 0.0],
@@ -160,6 +154,98 @@ def _dev_trace(tag, val=None):
         else:
             explanation = "Cảnh báo bất thường: " + " & ".join(reasons) if reasons else "Giao dịch có dấu hiệu bất thường so với phân bố lịch sử."
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+        return {
+            "is_anomaly": is_anomaly or (len(reasons) > 0),
+            "severity": severity if is_anomaly else "NORMAL",
+            "anomaly_score": round(score, 4),
+            "amount": amount,
+            "category_mean": round(cat_mean, 0),
+            "ratio_to_mean": round(ratio, 2),
+            "explanation": explanation
+        }
+
+    def scan_historical_anomalies(self, user_id: str = "test_user_01") -> List[Dict[str, Any]]:
+        """
+        Quét toàn bộ lịch sử chi tiêu của người dùng để tìm các giao dịch bị mô hình đánh dấu bất thường.
+        """
+        db = SessionLocal()
+        try:
+            user_id = resolve_user_id(user_id, db)
+        finally:
+            db.close()
+        self.fit_user(user_id)
+        db = SessionLocal()
+        try:
+            txs = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.user_id == user_id,
+                    Transaction.type == "EXPENSE",
+                    Transaction.deleted_at.is_(None)
+                )
+                .order_by(Transaction.occurred_at.desc())
+                .all()
+            )
+
+            anomalies = []
+            for t in txs:
+                local_dt = to_vn_datetime(t.occurred_at)
+                tx_desc = t.description_raw or t.note
+                res = self.inspect_transaction(
+                    amount=t.amount,
+                    category_id=t.category_id,
+                    occurred_at=local_dt,
+                    note=tx_desc
+                )
+                if res["is_anomaly"] and res["severity"] in ("MEDIUM", "HIGH", "CRITICAL"):
+                    cat_name = t.category.name if t.category else "Chung"
+                    anomalies.append({
+                        "transaction_id": t.id,
+                        "date": local_dt.strftime("%d/%m/%Y %H:%M"),
+                        "amount": t.amount,
+                        "category": cat_name,
+                        "note": tx_desc,
+                        "severity": res["severity"],
+                        "explanation": res["explanation"]
+                    })
+            return anomalies
+        finally:
+            db.close()
+
+# Khởi tạo singleton detector
+from anomaly_engine import AnomalyDetector as AnomalyDetector
+detector = AnomalyDetector(contamination=0.03)
+
+if __name__ == "__main__":
+    detector.fit_user("test_user_01")
+    print("=== TEST PHÁT HIỆN BẤT THƯỜNG ===")
+    
+    # Test 1: Bữa ăn bình thường (50k lúc 12h)
+    normal_tx = detector.inspect_transaction(
+        amount=50000.0,
+        category_id="cat_food",
+        occurred_at=datetime(2026, 10, 12, 12, 30)
+    )
+    print("\n1. Giao dịch ăn trưa 50.000 VND:")
+    print(" -> Bất thường?", normal_tx["is_anomaly"], "| Mức độ:", normal_tx["severity"])
+    print(" -> Giải thích:", normal_tx["explanation"])
+
+    # Test 2: Bữa ăn đột biến 2.500.000 VND
+    huge_tx = detector.inspect_transaction(
+        amount=2500000.0,
+        category_id="cat_food",
+        occurred_at=datetime(2026, 10, 12, 19, 0)
+    )
+    print("\n2. Giao dịch ăn uống 2.500.000 VND:")
+    print(" -> Bất thường?", huge_tx["is_anomaly"], "| Mức độ:", huge_tx["severity"])
+    print(" -> Giải thích:", huge_tx["explanation"])
+
+    # Test 3: Giao dịch lúc 2h sáng
+    night_tx = detector.inspect_transaction(
+        amount=800000.0,
+        category_id="cat_shop",
+        occurred_at=datetime(2026, 10, 12, 2, 15)
+    )
+    print("\n3. Giao dịch lúc 02:15 sáng (800.000 VND):")
+    print(" -> Bất thường?", night_tx["is_anomaly"], "| Mức độ:", night_tx["severity"])
+    print(" -> Giải thích:", night_tx["explanation"])

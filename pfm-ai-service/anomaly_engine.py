@@ -49,12 +49,6 @@ def _load_rows(db, user_id: str):
 
 def _statistics(rows):
     amounts = np.asarray([float(row.amount) for row in rows], dtype=float)
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     global_median = float(np.median(amounts)) if len(amounts) else 0.0
     grouped: Dict[str, list[float]] = {}
     for row in rows:
@@ -110,7 +104,68 @@ class AnomalyDetector:
                         with _FIT_SEMAPHORE:
                             model.fit(matrix)
                     bundle = {"status": "SUCCESS", "model": model, "rows": rows, "version": version, "user_id": resolved, "global_median": global_median, "medians": medians, "mads": mads}
+                _MODEL_CACHE.set(key, bundle)
+                self._last_user_id = resolved
+                timings.log(cache="miss", rows=len(rows))
+                return bundle
+        finally:
+            db.close()
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    def fit_user(self, user_id: str = "test_user_01") -> bool:
+        return self._model_bundle(user_id)["status"] == "SUCCESS"
+
+    def inspect_transaction(self, amount: float, category_id: Optional[str] = None,
+                            occurred_at: Optional[datetime] = None, note: Optional[str] = None,
+                            user_id: Optional[str] = None) -> Dict[str, Any]:
+        bundle = self._model_bundle(user_id or self._last_user_id or "test_user_01")
+        if bundle["status"] != "SUCCESS":
+            return {"status": "INSUFFICIENT_DATA", "is_anomaly": False, "severity": "INSUFFICIENT_DATA", "anomaly_score": None, "amount": amount, "explanation": f"Cần ít nhất {MIN_TRAINING_ROWS} khoản chi thực tế để đánh giá bất thường."}
+        class Candidate: pass
+        candidate = Candidate()
+        candidate.amount, candidate.category_id, candidate.occurred_at = amount, category_id, occurred_at or datetime.now(timezone.utc)
+        matrix = _features([candidate], bundle["global_median"], bundle["medians"])
+        score = float(bundle["model"].decision_function(matrix)[0])
+        prediction = int(bundle["model"].predict(matrix)[0])
+        median = bundle["medians"].get(str(category_id), bundle["global_median"]) or 1.0
+        mad = bundle["mads"].get(str(category_id), 0.0)
+        ratio = float(amount) / max(median, 1.0)
+        robust_z = 0.6745 * abs(float(amount) - median) / mad if mad > 0 else 0.0
+        statistical_outlier = ratio >= 3.0 or robust_z >= 3.5
+        extreme_outlier = ratio >= 6.0 or robust_z >= 6.0
+        is_anomaly = statistical_outlier and (prediction == -1 or extreme_outlier)
+        severity = "HIGH" if is_anomaly and (ratio >= 6.0 or robust_z >= 6.0) else ("MEDIUM" if is_anomaly else "NORMAL")
+        local_dt = _local(candidate.occurred_at)
+        evidence = f"Số tiền gấp {ratio:.1f} lần trung vị danh mục. " if is_anomaly else "Chưa có đủ bằng chứng để đánh dấu bất thường. "
+        explanation = evidence + f"Thời điểm {local_dt.hour:02d}:{local_dt.minute:02d} không tự nó đồng nghĩa với gian lận."
+        return {"status": "SUCCESS", "is_anomaly": is_anomaly, "severity": severity, "anomaly_score": round(score, 4), "amount": amount, "category_median": round(median), "ratio_to_median": round(ratio, 2), "explanation": explanation}
+
+    def scan_historical_anomalies(self, user_id: str = "test_user_01") -> list[Dict[str, Any]]:
+        timings = Timings("AI4.scan")
+        bundle = self._model_bundle(user_id)
+        if bundle["status"] != "SUCCESS":
+            timings.log(cache="insufficient", rows=len(bundle["rows"]))
+            return []
+        key = (bundle["user_id"], bundle["version"], self.contamination)
+        cached = _RESULT_CACHE.get(key)
+        if cached is not None:
+            timings.log(cache="hit")
+            return cached
+        rows = bundle["rows"]
+        with timings.measure("inference"):
+            matrix = _features(rows, bundle["global_median"], bundle["medians"])
+            scores, predictions = bundle["model"].decision_function(matrix), bundle["model"].predict(matrix)
+        anomalies = []
+        for row, score, prediction in zip(rows, scores, predictions):
+            median = bundle["medians"].get(str(row.category_id), bundle["global_median"]) or 1.0
+            mad = bundle["mads"].get(str(row.category_id), 0.0)
+            ratio = float(row.amount) / max(median, 1.0)
+            robust_z = 0.6745 * abs(float(row.amount) - median) / mad if mad > 0 else 0.0
+            if prediction != -1 or (ratio < 3.0 and robust_z < 3.5): continue
+            severity = "HIGH" if ratio >= 6.0 or robust_z >= 6.0 else "MEDIUM"
+            anomalies.append({"transaction_id": row.id, "date": _local(row.occurred_at).strftime("%d/%m/%Y %H:%M"), "amount": float(row.amount), "category": row.category_name or "Chung", "note": row.description_raw or row.note, "severity": severity, "anomaly_score": round(float(score), 4), "explanation": f"Số tiền gấp {ratio:.1f} lần trung vị lịch sử; đây là bất thường thống kê, không phải kết luận gian lận."})
+        _RESULT_CACHE.set(key, anomalies)
+        timings.log(cache="miss", rows=len(rows), anomalies=len(anomalies))
+        return anomalies
+
+
+detector = AnomalyDetector()
