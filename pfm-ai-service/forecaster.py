@@ -143,12 +143,6 @@ def forecast_balance(user_id: str = "test_user_01", horizon_days: int = 30) -> D
             },
             "trend": "Chi tiêu đều đặn",
             "summary": f"Với số dư hiện có {current_balance:,.0f} VND, dự kiến đến cuối tháng bạn sẽ còn khoảng {end_of_month_balance:,.0f} VND.",
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
             "historical_data": hist,
             "future_forecast": future_forecast
         }
@@ -304,7 +298,188 @@ def forecast_category_spending(
             )
             cat = db.query(Category).filter(Category.id == top_category[0]).first() if top_category else None
         if not cat:
+            return {"status": "NO_CURRENT_MONTH_EXPENSES",
+                    "message": "Chưa có giao dịch chi tiêu nào trong tháng hiện tại để dự báo theo danh mục."}
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+        # Xác định mốc thời gian thực tế của tháng hiện tại
+        import calendar
+        _, total_days_in_month = calendar.monthrange(today.year, today.month)
+        end_of_today = datetime(today.year, today.month, today.day, 23, 59, 59)
+
+        days_passed = today.day
+        days_remaining = max(0, total_days_in_month - days_passed)
+
+        # Tính tổng chi tiêu đã phát sinh từ đầu tháng đến hết ngày hôm nay
+        current_spent = float(
+            db.query(func.sum(Transaction.amount))
+            .filter(
+                Transaction.user_id == user_id,
+                Transaction.category_id == cat.id,
+                Transaction.type == "EXPENSE",
+                Transaction.deleted_at.is_(None),
+                Transaction.occurred_at >= first_day_of_month,
+                Transaction.occurred_at <= end_of_today
+            )
+            .scalar() or 0.0
+        )
+
+        # Tốc độ chi tiêu trung bình/ngày trong các ngày đã qua của tháng
+        daily_rate = current_spent / max(days_passed, 1)
+        projected_additional = daily_rate * days_remaining
+        projected_total_month = current_spent + projected_additional
+
+        # Đối chiếu với ngân sách đang áp dụng cho tháng này
+        budget_item = (
+            db.query(BudgetItem)
+            .join(Budget)
+            .filter(
+                Budget.user_id == user_id,
+                BudgetItem.category_id == cat.id,
+                Budget.start_date <= today,
+                Budget.end_date >= today
+            )
+            .first()
+        )
+
+        budget_limit = float(budget_item.limit_amount) if (budget_item and budget_item.limit_amount is not None) else None
+        risk_level = "AN TOÀN"
+        if budget_limit:
+            if projected_total_month > budget_limit:
+                risk_level = "NGUY CƠ VƯỢT NGÂN SÁCH"
+            elif projected_total_month > budget_limit * 0.85:
+                risk_level = "CẢNH BÁO SÁT NGƯỠNG"
+
+        summary = (
+            f"Danh mục '{cat.name}': Đến ngày {today.day}/{today.month} bạn đã chi {current_spent:,.0f} VND "
+            f"(trung bình {daily_rate:,.0f} VND/ngày qua {days_passed} ngày). "
+            f"Dự kiến đến hết tháng {today.month} (còn {days_remaining} ngày) sẽ chi khoảng {projected_total_month:,.0f} VND."
+        )
+        if budget_limit:
+            diff = budget_limit - projected_total_month
+            summary += f" Hạn mức ngân sách là {budget_limit:,.0f} VND. Tình trạng: [{risk_level}] (Dự kiến chênh lệch: {diff:,.0f} VND)."
+
+        return {
+            "status": "success",
+            "category_name": cat.name,
+            "category_icon": cat.icon,
+            "category_color": cat.color,
+            "days_passed": days_passed,
+            "days_remaining": days_remaining,
+            "current_spent": current_spent,
+            "current_spent_10d": current_spent, # Tương thích ngược
+            "daily_rate": round(daily_rate, 0),
+            "projected_total_month": round(projected_total_month, 0),
+            "budget_limit": budget_limit,
+            "risk_level": risk_level,
+            "summary": summary
+        }
+    finally:
+        db.close()
+
+def forecast_goal_completion(user_id: str = "test_user_01", goal_name: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Ước lượng thời gian và khả năng hoàn thành mục tiêu tài chính
+    dựa trên thặng dư thu - chi trung bình mỗi tháng từ lịch sử giao dịch thực tế.
+    """
+    db = SessionLocal()
+    try:
+        user_id = resolve_user_id(user_id, db)
+        # Lấy danh sách mục tiêu
+        q = db.query(Goal).filter(Goal.user_id == user_id, Goal.status == "ACTIVE")
+        if goal_name:
+            q = q.filter(Goal.name.ilike(f"%{goal_name}%"))
+        goals = q.all()
+
+        if not goals:
+            return {"status": "error", "message": "Không tìm thấy mục tiêu tài chính nào đang kích hoạt."}
+
+        # Tính thặng dư tiết kiệm trung bình mỗi tháng từ toàn bộ lịch sử thu - chi
+        total_inflow = (
+            db.query(func.sum(Transaction.amount))
+            .filter(Transaction.user_id == user_id, Transaction.type == "INCOME", Transaction.deleted_at.is_(None))
+            .scalar() or 0.0
+        )
+        total_outflow = (
+            db.query(func.sum(Transaction.amount))
+            .filter(Transaction.user_id == user_id, Transaction.type == "EXPENSE", Transaction.deleted_at.is_(None))
+            .scalar() or 0.0
+        )
+
+        first_tx = (
+            db.query(Transaction.occurred_at)
+            .filter(Transaction.user_id == user_id, Transaction.deleted_at.is_(None),
+                    Transaction.type.in_(("INCOME", "EXPENSE")))
+            .order_by(Transaction.occurred_at.asc())
+            .first()
+        )
+        if first_tx:
+            days_span = max(30, (datetime.now() - first_tx[0]).days)
+            months_span = max(1.0, days_span / 30.4)
+        else:
+            months_span = 1.0
+
+        net_saving_calc = (total_inflow - total_outflow) / months_span
+        monthly_saving_rate = float(net_saving_calc)
+
+        if monthly_saving_rate <= 0:
+            return {
+                "status": "INSUFFICIENT_SURPLUS",
+                "estimated_monthly_saving": round(monthly_saving_rate, 0),
+                "goals": [],
+                "summary": "Dữ liệu hiện tại chưa ghi nhận thặng dư dương để ước tính ngày hoàn thành mục tiêu."
+            }
+
+        today = date.today()
+        goal_results = []
+        for g in goals:
+            gap = max(0.0, g.target_amount - g.current_amount)
+            if gap == 0:
+                months_needed = 0.0
+                est_date_str = "Đã hoàn thành"
+            else:
+                months_needed = gap / monthly_saving_rate
+                days_needed = int(months_needed * 30.4)
+                est_date = today + timedelta(days=days_needed)
+                est_date_str = est_date.strftime("%m/%Y")
+
+            goal_results.append({
+                "goal_id": g.id,
+                "name": g.name,
+                "target_amount": g.target_amount,
+                "current_amount": g.current_amount,
+                "progress_pct": round((g.current_amount / g.target_amount) * 100, 1),
+                "remaining_amount": gap,
+                "months_needed": round(months_needed, 1),
+                "estimated_completion_month": est_date_str
+            })
+
+        first_goal = goal_results[0]
+        summary = (
+            f"Với khả năng tiết kiệm hiện tại (~{monthly_saving_rate:,.0f} VND/tháng), "
+            f"mục tiêu '{first_goal['name']}' (còn thiếu {first_goal['remaining_amount']:,.0f} VND) "
+            f"dự kiến sẽ hoàn thành sau khoảng {first_goal['months_needed']} tháng nữa (khoảng tháng {first_goal['estimated_completion_month']})."
+        )
+
+        return {
+            "status": "success",
+            "estimated_monthly_saving": round(monthly_saving_rate, 0),
+            "goals": goal_results,
+            "summary": summary
+        }
+    finally:
+        db.close()
+
+# Optimized AI 3 implementations.  Category/goal APIs above remain unchanged;
+# these replacements preserve the public call signatures and response keys.
+from forecast_engine import (
+    forecast_balance as forecast_balance,
+    forecast_spending as forecast_spending,
+    get_daily_cashflow as get_daily_cashflow,
+)
+
+if __name__ == "__main__":
+    res = forecast_balance("test_user_01", 21)
+    print(res["summary"])
+    print(forecast_category_spending("test_user_01", "Ăn uống")["summary"])
+    print(forecast_goal_completion("test_user_01")["summary"])
+
