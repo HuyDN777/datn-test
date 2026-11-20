@@ -24,12 +24,6 @@ class TTLCache:
     def __init__(self, ttl_seconds: Optional[int] = None, max_entries: int = 256, copy_values: bool = True):
         self.ttl_seconds = ttl_seconds or int(os.getenv("AI_CACHE_TTL_SECONDS", "300"))
         self.max_entries = max_entries
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
         self.copy_values = copy_values
         self._values: "OrderedDict[Hashable, tuple[float, Any]]" = OrderedDict()
         self._lock = threading.RLock()
@@ -60,6 +54,36 @@ def _dev_trace(tag, val=None):
             self._values.clear()
 
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+class KeyedLocks:
+    def __init__(self):
+        self._locks: Dict[Hashable, threading.Lock] = {}
+        self._guard = threading.Lock()
+
+    @contextmanager
+    def acquire(self, key: Hashable) -> Iterator[None]:
+        with self._guard:
+            lock = self._locks.setdefault(key, threading.Lock())
+        with lock:
+            yield
+
+
+class Timings:
+    def __init__(self, module: str):
+        self.module = module
+        self.started = time.perf_counter()
+        self.values: Dict[str, float] = {}
+
+    @contextmanager
+    def measure(self, name: str) -> Iterator[None]:
+        started = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.values[name] = (time.perf_counter() - started) * 1000.0
+
+    def log(self, **fields: Any) -> None:
+        self.values["total"] = (time.perf_counter() - self.started) * 1000.0
+        parts = [f"{name}={value:.2f}ms" for name, value in self.values.items()]
+        parts.extend(f"{name}={value}" for name, value in fields.items())
+        LOGGER.info("[%s] %s", self.module, ", ".join(parts))
+

@@ -94,12 +94,6 @@ def _load_daily_cashflow(db, user_id: str) -> Tuple[pd.DataFrame, Decimal]:
         return pd.DataFrame(columns=["ds", "inflow", "outflow", "net", "balance"]), balance
 
     frame = pd.DataFrame.from_records(rows, columns=["ds", "inflow", "outflow"])
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     frame["ds"] = pd.to_datetime(frame["ds"])
     for column in ("inflow", "outflow"):
         frame[column] = pd.to_numeric(frame[column], errors="coerce").fillna(0.0)
@@ -203,7 +197,126 @@ def forecast_balance(user_id: str = "test_user_01", horizon_days: int = 30) -> D
                 frame, balance = _load_daily_cashflow(db, resolved)
             today = date.today()
             if len(frame) < _MIN_PROPHET_DAYS:
+                with timings.measure("baseline"):
+                    result = _limited_data_result(frame, balance, horizon_days, today)
+                _CACHE.set(key, result)
+                timings.log(cache="miss", rows=len(frame))
+                return result
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+            training = frame.loc[:, ["ds", "balance"]].rename(columns={"balance": "y"})
+            with timings.measure("model_init"):
+                model = Prophet(
+                    daily_seasonality=False,
+                    weekly_seasonality=True,
+                    yearly_seasonality=len(frame) >= 730,
+                    interval_width=0.80,
+                )
+            with timings.measure("model_fit"):
+                with _FIT_SEMAPHORE:
+                    model.fit(training)
+            future_dates = pd.DataFrame({
+                "ds": pd.date_range(pd.Timestamp(today) + pd.Timedelta(days=1), periods=horizon_days, freq="D")
+            })
+            with timings.measure("predict"):
+                forecast = model.predict(future_dates)
+                today_prediction = model.predict(pd.DataFrame({"ds": [pd.Timestamp(today)]})).iloc[0]
+            offset = float(balance) - float(today_prediction["yhat"])
+            points = [
+                {
+                    "date": row.ds.strftime("%Y-%m-%d"),
+                    "predicted_balance": _money(row.yhat + offset),
+                    "lower_bound": _money(row.yhat_lower + offset),
+                    "upper_bound": _money(row.yhat_upper + offset),
+                }
+                for row in forecast.itertuples(index=False)
+            ]
+            end_item = _end_of_month_item(points, today)
+            change = end_item["predicted_balance"] - float(balance)
+            trend = "TĂNG" if change > 0 else ("GIẢM" if change < 0 else "ỔN ĐỊNH")
+            history = _history_points(frame)[-30:]
+            result = {
+                "status": "success",
+                "algorithm": "Facebook Prophet (Time-Series)",
+                "user_id": resolved,
+                "historical_days": len(frame),
+                "horizon_days": horizon_days,
+                "current_balance": _money(balance),
+                "projected_end_of_month_balance": end_item["predicted_balance"],
+                "projected_range": {"lower": end_item["lower_bound"], "upper": end_item["upper_bound"]},
+                "trend": trend,
+                "summary": f"Dự báo số dư đến {end_item['date']}: {end_item['predicted_balance']:,.0f} VND.",
+                "historical_points": history,
+                "forecast_points": points,
+            }
+            with timings.measure("cache_store"):
+                _CACHE.set(key, result)
+            timings.log(cache="miss", rows=len(frame))
+            return result
+    finally:
+        db.close()
+
+
+def forecast_spending(user_id: str = "test_user_01", horizon_days: int = 30) -> Dict[str, Any]:
+    horizon_days = max(1, min(int(horizon_days), 365))
+    frame = get_daily_cashflow(user_id)
+    if len(frame) < 2:
+        return {"status": "INSUFFICIENT_DATA", "message": "Chưa đủ dữ liệu chi tiêu để dự báo."}
+    observed_days = max(1, len(frame))
+    daily_spend = float(frame["outflow"].sum()) / observed_days
+    return {
+        "status": "success" if len(frame) >= _MIN_PROPHET_DAYS else "LIMITED_DATA",
+        "algorithm": "Observed Daily Average",
+        "avg_daily_spend": _money(daily_spend),
+        "projected_total_spend": _money(daily_spend * horizon_days),
+        "horizon_days": horizon_days,
+        "summary": f"Baseline từ {observed_days} ngày lịch sử quan sát được.",
+    }
+
+
+def evaluate_forecast_models(frame: pd.DataFrame, test_days: int = 14,
+                             include_prophet: bool = True) -> Dict[str, Dict[str, float]]:
+    """Holdout backtest used by the benchmark suite; no model is auto-selected."""
+    series = frame["balance"].astype(float).to_numpy()
+    test_days = min(test_days, max(1, len(series) // 3))
+    if len(series) < 8 or test_days < 2:
+        return {}
+    train, actual = series[:-test_days], series[-test_days:]
+    predictions = {
+        "naive": np.repeat(train[-1], test_days),
+        "moving_average_7": np.repeat(np.mean(train[-min(7, len(train)):]), test_days),
+    }
+    if len(train) >= 7:
+        predictions["seasonal_naive_7"] = np.resize(train[-7:], test_days)
+    metrics: Dict[str, Dict[str, float]] = {}
+    denominator = float(np.abs(actual).sum())
+    for name, predicted in predictions.items():
+        errors = actual - predicted
+        metrics[name] = {
+            "mae": float(np.mean(np.abs(errors))),
+            "rmse": float(np.sqrt(np.mean(np.square(errors)))),
+            "wape": float(np.abs(errors).sum() / denominator) if denominator else 0.0,
+        }
+    if include_prophet:
+        train_frame = frame.iloc[:-test_days].loc[:, ["ds", "balance"]].rename(columns={"balance": "y"})
+        model = Prophet(daily_seasonality=False, weekly_seasonality=True,
+                        yearly_seasonality=len(train_frame) >= 730, interval_width=0.80)
+        with _FIT_SEMAPHORE:
+            model.fit(train_frame)
+        predicted_frame = model.predict(frame.iloc[-test_days:].loc[:, ["ds"]])
+        predicted = predicted_frame["yhat"].to_numpy(dtype=float)
+        errors = actual - predicted
+        metrics["prophet"] = {
+            "mae": float(np.mean(np.abs(errors))),
+            "rmse": float(np.sqrt(np.mean(np.square(errors)))),
+            "wape": float(np.abs(errors).sum() / denominator) if denominator else 0.0,
+            "interval_coverage": float(np.mean(
+                (actual >= predicted_frame["yhat_lower"].to_numpy(dtype=float))
+                & (actual <= predicted_frame["yhat_upper"].to_numpy(dtype=float))
+            )),
+        }
+    return metrics
+
+
+def evaluate_baselines(frame: pd.DataFrame, test_days: int = 14) -> Dict[str, Dict[str, float]]:
+    return evaluate_forecast_models(frame, test_days=test_days, include_prophet=False)
+
