@@ -150,12 +150,6 @@ export function FinancialForecastScreen({ onNotify }: Props) {
           </span>
         </article>
 
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
         <article className="flex min-h-[140px] flex-col justify-between rounded-2xl border border-[#e2e8f0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-5 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)] transition-all hover:border-[#cbd5e1] dark:hover:border-[#2b5170]">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold tracking-[.7px] text-[#64748b] dark:text-[#94a3b8]">BIẾN ĐỘNG DÒNG TIỀN DỰ KIẾN</span>
@@ -318,10 +312,197 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
                   {/* Cột mốc hover và đường ngắm dọc (crosshair line) */}
                   {hoveredPoint && (
                     <line
+                      x1={(hoveredPoint.x / 100) * svgWidth}
+                      y1={padTop}
+                      x2={(hoveredPoint.x / 100) * svgWidth}
+                      y2={padTop + plotH}
+                      stroke="#38bdf8"
+                      strokeDasharray="3 3"
+                      strokeWidth="1.2"
+                      className="opacity-70"
+                    />
+                  )}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+                  {/* Các điểm nút (Nodes) phát sáng tinh gọn */}
+                  {coords.map((c, idx) => {
+                    const isHovered = hoveredPoint?.date === c.date
+                    return (
+                      <g key={idx} className="cursor-pointer">
+                        {/* Vùng bắt chuột rộng rãi */}
+                        <circle
+                          cx={c.x}
+                          cy={c.y}
+                          r="16"
+                          fill="transparent"
+                          onMouseEnter={() => setHoveredPoint({ date: c.date, val: c.val, x: (c.x / svgWidth) * 100, y: (c.y / svgHeight) * 100 })}
+                        />
+                        {/* Chấm tròn biểu diễn */}
+                        {isHovered ? (
+                          <>
+                            <circle cx={c.x} cy={c.y} r="8" fill="#10b981" opacity="0.3" className="animate-ping" />
+                            <circle cx={c.x} cy={c.y} r="5" fill="#34d399" stroke="#ffffff" strokeWidth="2" />
+                          </>
+                        ) : (
+                          <circle
+                            cx={c.x}
+                            cy={c.y}
+                            r="3"
+                            className="fill-[#10b981] dark:fill-[#34d399] transition-transform hover:scale-150"
+                          />
+                        )}
+                      </g>
+                    )
+                  })}
+                </svg>
+
+                {/* Tooltip phong cách sàn chứng khoán / Crypto */}
+                {hoveredPoint && (
+                  <div
+                    className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full rounded-xl bg-[#0b1b28]/95 border border-[#1e4460] px-3.5 py-2.5 text-white shadow-2xl backdrop-blur-md transition-all duration-75"
+                    style={{
+                      left: `${Math.min(92, Math.max(8, hoveredPoint.x))}%`,
+                      top: `${Math.max(4, hoveredPoint.y - 6)}%`,
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 text-[10px] text-[#38bdf8] font-medium">
+                      <span className="size-1.5 rounded-full bg-[#38bdf8] animate-pulse" />
+                      <span>{hoveredPoint.date}</span>
+                    </div>
+                    <div className="mt-1 text-sm font-semibold tracking-normal text-white flex items-baseline gap-1">
+                      <span>{formatVND(hoveredPoint.val)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Mốc thời gian trục X */}
+              <div className="mt-2.5 flex justify-between px-2 text-[10px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                <span className="text-[#007F53] dark:text-[#34d399] font-bold">Hôm nay</span>
+                <span>+5 ngày</span>
+                <span>+10 ngày</span>
+                <span className="text-[#10b981] dark:text-[#38bdf8] font-bold">Dự báo 15 ngày tới</span>
+              </div>
+            </div>
+          )
+        })() : (
+          <div className="py-12 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+            Đang tải dữ liệu chuỗi thời gian từ mô hình Prophet...
+          </div>
+        )}
+      </section>
+
+      {/* DỰ BÁO CHI TIÊU DANH MỤC THỰC TẾ (ĂN UỐNG) */}
+      {categoryForecasts.length > 0 && (
+        <section>
+          <header className="mb-3">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#f8fafc]">Dự báo chi tiêu Danh mục Thực tế</h2>
+            <p className="mt-1 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+              Phân tích tốc độ chi tiêu theo chu kỳ tháng và đối soát ngân sách.
+            </p>
+          </header>
+          <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            {categoryForecasts.map((categoryForecast) => (
+            <article key={categoryForecast.category_name} className="flex flex-col justify-between rounded-2xl border border-[#e2e8f0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-5 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
+              <div>
+                <header className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="grid size-9 place-items-center rounded-lg"
+                      style={{
+                        backgroundColor: `${categoryForecast.category_color || '#b45148'}20`,
+                        color: categoryForecast.category_color || '#b45148',
+                      }}
+                    >
+                      <FinanceIcon name={resolveCategoryIconName(categoryForecast.category_icon || undefined, 'EXPENSE', categoryForecast.category_name)} size={16} />
+                    </span>
+                    <div>
+                      <h3 className="text-xs font-semibold text-[#334155] dark:text-[#F8FAFC]">{categoryForecast.category_name}</h3>
+                      <p className="mt-0.5 text-[9px] text-[#64748B] dark:text-[#94A3B8]">
+                        Hạn mức: {categoryForecast.budget_limit ? formatVND(categoryForecast.budget_limit) : 'Chưa đặt hạn mức'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[8px] font-semibold ${categoryForecast.risk_level?.includes('VƯỢT') ? 'bg-[#fff0e9] text-[#b45148]' : 'bg-[#E6F4EA] text-[#007F53]'}`}>
+                    {categoryForecast.risk_level || 'AN TOÀN'}
+                  </span>
+                </header>
+
+                <div className="mt-4 grid gap-2 text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">Đã chi trong tháng:</span>
+                    <strong className="text-[#0F172A] dark:text-[#f8fafc]">{formatVND(categoryForecast.current_spent || 0)}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">Dự báo tổng chi cả tháng:</span>
+                    <strong style={{ color: categoryForecast.category_color || '#b45148' }}>{formatVND(categoryForecast.projected_total_month || 0)}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#64748B] dark:text-[#94A3B8]">Tốc độ chi trung bình:</span>
+                    <span className="text-[#64748B] dark:text-[#cbd5e1]">{formatVND(categoryForecast.daily_rate || 0)}/ngày</span>
+                  </div>
+                </div>
+
+                <p className="mt-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1F2937] p-2.5 text-[10px] leading-4 text-[#64748B] dark:text-[#cbd5e1]">
+                  💡 {categoryForecast.summary}
+                </p>
+              </div>
+            </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* DỰ BÁO TIẾN ĐỘ MỤC TIÊU TÀI CHÍNH THỰC TẾ TỪ AI */}
+      {goalsForecast && goalsForecast.goals && goalsForecast.goals.length > 0 && (
+        <section>
+          <header className="mb-3">
+            <h2 className="text-base font-semibold text-[#0F172A] dark:text-[#f8fafc]">Dự báo Khả năng Hoàn thành Mục tiêu</h2>
+            <p className="mt-1 text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+              {goalsForecast.summary || 'Ước tính thời gian đạt mục tiêu dựa trên thặng dư tiết kiệm trung bình hàng tháng.'}
+            </p>
+          </header>
+          <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            {goalsForecast.goals.map((g) => (
+              <article key={g.goal_id} className="flex min-h-[220px] flex-col justify-between rounded-2xl border border-[#e2e8f0] dark:border-[#1E293B] bg-white dark:bg-[#1F2937] p-5 shadow-sm dark:shadow-[0_8px_20px_rgba(0,0,0,0.35)]">
+                <div>
+                  <header className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="grid size-9 place-items-center rounded-lg bg-[#E6F4EA] dark:bg-[#15454b] text-[#007F53] dark:text-[#5eead4]">
+                        <FinanceIcon name="shield" size={16} />
+                      </span>
+                      <div>
+                        <h3 className="text-xs font-semibold text-[#334155] dark:text-[#F8FAFC]">{g.name}</h3>
+                        <p className="mt-0.5 text-[9px] text-[#64748B] dark:text-[#94A3B8]">
+                          Dự kiến xong: <strong>{g.estimated_completion_month}</strong>
+                        </p>
+                      </div>
+                    </div>
+                    <strong className="text-sm font-bold text-[#007F53] dark:text-[#5eead4]">{g.progress_pct}%</strong>
+                  </header>
+
+                  <div className="mt-4 flex justify-between text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                    <span>Tiến độ tích lũy:</span>
+                    <strong className="text-[#334155] dark:text-[#F8FAFC]">
+                      {formatVND(g.current_amount)} / {formatVND(g.target_amount)}
+                    </strong>
+                  </div>
+
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#edf1ee] dark:bg-[#1F2937]">
+                    <span
+                      className="block h-full rounded-full bg-[#10b981]"
+                      style={{ width: `${Math.min(100, g.progress_pct)}%` }}
+                    />
+                  </div>
+
+                  <p className="mt-3 rounded-lg bg-[#F8FAFC] dark:bg-[#1F2937] p-2.5 text-[10px] text-[#64748B] dark:text-[#cbd5e1]">
+                    🎯 Còn thiếu {formatVND(g.remaining_amount)}. Cần khoảng <strong>{g.months_needed} tháng</strong> với tốc độ tiết kiệm hiện tại.
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  )
+}
