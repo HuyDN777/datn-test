@@ -105,12 +105,6 @@ def key_status(enabled, row, groups, now, billing):
     if not enabled:
         return "DISABLED"
     if any(item.get("until", 0) > now and item.get("reason") == "credential" for item in row):
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
         return "INVALID"
     if billing or any(group.get("disabled_until", 0) > now and group.get("disabled_reason") in ("model", "billing")
                       for group in groups):
@@ -227,6 +221,139 @@ def validate_policy(body: dict = Body(...)):
     pool = runtime()
     return validate_usable(pool,body)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def validate_usable(pool, body):
+    policy = validate(pool, body)
+    if any(not item.get("enabled", True) for item in policy["keys"].values()):
+        available = {key["id"] for key in snapshot().get("keys", []) if key["runtimeStatus"] == "AVAILABLE"}
+        _check(not available or any(policy["keys"].get(alias, {}).get("enabled", True) for alias in available))
+    return policy
+
+
+@router.put("/policy/{version}")
+def apply_policy(version: int, body: dict = Body(...)):
+    _check(version > 0)
+    pool = runtime()
+    policy = validate_usable(pool, body)
+    client = pool.store.client
+    if client is None:
+        raise HTTPException(503, "REDIS_UNAVAILABLE")
+    try:
+        for _ in range(5):
+            with client.pipeline() as pipe:
+                try:
+                    pipe.watch(pool.policy_key)
+                    raw = pipe.get(pool.policy_key)
+                    current = json.loads(raw).get("version", 0) if raw else 0
+                    if current >= version:
+                        return {"effectiveVersion": current}
+                    pipe.multi()
+                    pipe.set(pool.policy_key, json.dumps({**policy, "version": version}))
+                    pipe.execute()
+                    return {"effectiveVersion": version}
+                except redis.WatchError:
+                    continue
+    except redis.RedisError:
+        pass
+    raise HTTPException(503, "GATEWAY_POLICY_NOT_APPLIED")
+
+
+class ProbeError(RuntimeError):
+    def __init__(self, response):
+        super().__init__("Gemini refused probe")
+        self.response = response
+        self.status_code = response.status_code
+        try:
+            self.response_json = response.json()
+        except ValueError:
+            self.response_json = {}
+
+
+def _probe(pool, alias, service, request_id):
+    model = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest").removeprefix("models/")
+    if not MODEL_ID.fullmatch(model):
+        raise HTTPException(503, "GATEWAY_CONFIGURATION_ERROR")
+    def send(secret):
+        response = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": secret}, timeout=5,
+            json={"contents": [{"parts": [{"text": "Reply with OK."}]}],
+                  "generationConfig": {"maxOutputTokens": 32}})
+        if not response.ok:
+            raise ProbeError(response)
+        return response.json().get("usageMetadata", {})
+    token = context.set(operation(service, request_id, "LIVE"))
+    try:
+        started = time.monotonic()
+        sample_data = {}
+        def sample(key, elapsed, wait):
+            sample_data.update(alias=key, latencyMs=round(elapsed*1000, 2), queueMs=round(wait*1000, 2))
+        result = pool.generate(model, 64, send, lambda value: (value.get("promptTokenCount"), value.get("candidatesTokenCount")),
+                               timeout=5, attempts=1, only=alias, sample=sample)
+        return {"ok": True, "inputTokens": result.get("promptTokenCount"),
+                "outputTokens": (result.get("candidatesTokenCount") or 0) + (result.get("thoughtsTokenCount") or 0),
+                "elapsedMs": round((time.monotonic()-started)*1000, 2), **sample_data}
+    except GatewayError as error:
+        return {"ok": False, "category": error.category, "status": error.upstream_status}
+    finally:
+        context.reset(token)
+
+
+@router.post("/probe")
+def probe(alias: str, requestId: str):
+    pool = runtime()
+    if alias not in {cred.name for cred in pool.credentials}:
+        raise HTTPException(404, "GATEWAY_KEY_NOT_FOUND")
+    try:
+        if not pool.store.client or not pool.store.client.set(pool.namespace + ":ops:probe:" + alias, "1", nx=True, ex=60):
+            raise HTTPException(429, "GATEWAY_PROBE_RATE_LIMITED")
+    except redis.RedisError:
+        raise HTTPException(503, "REDIS_UNAVAILABLE") from None
+    return _probe(pool, alias, "HEALTH_CHECK", requestId)
+
+
+@router.post("/load-probe")
+def load_probe(mode: str, requestId: str):
+    if mode == "MOCK":
+        run_id = requestId[:41] if re.fullmatch(r"load-[a-f0-9-]{36}-[a-f0-9]{8}", requestId) else "standalone"
+        with mock_lock:
+            pool = mock_pool(run_id)
+        result = {}
+        def sample(alias, elapsed, wait):
+            result.update(alias=alias, latencyMs=round(elapsed*1000,2), queueMs=round(wait*1000,2))
+        def send(_):
+            time.sleep(0.012)
+            return True
+        try:
+            pool.generate("mock", 1, send, lambda _: (1, 1), timeout=1, attempts=1, sample=sample)
+            return {"ok": True, **result}
+        except GatewayError as error:
+            return {"ok": False, "category": error.category, "status": 429,
+                    "queueMs": round(error.queue_seconds*1000,2)}
+    _check(mode == "LIVE")
+    pool = runtime()
+    if not live_allowed(pool):
+        raise HTTPException(409, "LIVE_LOAD_TEST_QUOTA_UNVERIFIED")
+    try:
+        if not pool.store.client.set(pool.namespace + ":ops:live-probe", "1", nx=True, ex=2):
+            raise HTTPException(429, "LIVE_LOAD_TEST_RATE_LIMITED")
+    except redis.RedisError:
+        raise HTTPException(503, "REDIS_UNAVAILABLE") from None
+    return _probe(pool, None, "LOAD_TEST", requestId)
+
+
+def live_allowed(pool):
+    model = pool.quota_model(os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest"))
+    groups = {key.group for key in pool.credentials}
+    projects = project_evidence()
+    return bool(os.getenv("AI_GATEWAY_LIVE_TEST_VERIFIED") == "1" and groups and pool.store.client and
+                groups <= projects.keys() and len({projects[group][0] for group in groups}) == len(groups) and
+                all(all(getattr(pool.capacities.get((group, model), Capacity()), name) for name in ("rpm", "tpm", "rpd"))
+                    for group in groups))
+
+
+@lru_cache(maxsize=8)
+def mock_pool(_run_id):
+    return Gateway([Credential("mock_1", "mock_project", "synthetic"),
+                    Credential("mock_2", "mock_project", "synthetic")],
+                   {("mock_project", "mock"): Capacity(concurrency=12)},
+                   queue_size=100, queue_seconds=1)

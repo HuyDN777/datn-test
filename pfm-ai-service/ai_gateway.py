@@ -174,12 +174,6 @@ class StateStore:
     def __init__(self, client=None):
         self.client = client
         self.local = {}
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
         self.lock = threading.Lock()
 
     def update(self, key, mutate, policy_key=None):
@@ -369,7 +363,227 @@ class Gateway:
                 key["failures"] = 0
             if group.get("disabled_until", 0) <= now:
                 group["rate_failures"] = 0
+        elif category in ("rate", "daily", "billing", "model"):
+            _, reset = pacific_day(now)
+            if category == "rate":
+                group["rate_failures"] = min(7, group.get("rate_failures", 0) + 1)
+                delay = max(error.retry_after, 0.5 * 2 ** (group["rate_failures"] - 1))
+                until = now + delay + random.uniform(0.05, 0.25)
+            else:
+                until = {
+                    "daily": max(reset, now + error.retry_after),
+                    "billing": now + max(60, error.retry_after),
+                    "model": now + 60,
+                }[category]
+            if until > group.get("disabled_until", 0):
+                group.update(disabled_until=until, disabled_reason=category)
+            if category == "billing":
+                state["billing_until"] = max(until, state.get("billing_until", 0))
+        elif category == "credential":
+            until = now + 300
+            key.update(until=until, reason=category)
+        elif category in ("timeout", "network"):
+            failures = key.get("failures", 0) + 1
+            cooldown = min(60, 5 * 2 ** min(4, failures - 3)) if failures >= 3 else 0
+            until = max(key.get("until", 0), now + max(cooldown, error.retry_after,
+                        0.5 * 2 ** (attempt - 1)) + random.uniform(0.05, 0.25))
+            key.update(failures=failures, until=until, reason=category)
+            if error.retry_after and until > group.get("disabled_until", 0):
+                group.update(disabled_until=until, disabled_reason=category)
+        active = [row[1] for row in group["active"].values() if row[0] > now]
+        if not already_cooling and until > now:
+            transitions.append("COOLDOWN_STARTED")
+        if previous_failures < 3 <= key.get("failures", 0):
+            transitions.append("CIRCUIT_OPENED")
+        if previous_failures >= 3 and key.get("failures", 0) == 0:
+            transitions.append("CIRCUIT_RECOVERED")
+        return {"inflight_after": len(active), "credential_inflight_after": active.count(lease.credential.name),
+                "cooldown_seconds": max(0, round(until - now, 3)),
+                "group_cooldown_seconds": max(0, round(group.get("disabled_until", 0) - now, 3)),
+                "group_cooldown_reason": group.get("disabled_reason") if group.get("disabled_until", 0) > now
+                else None, "transitions": transitions}, True
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    def _acquire(self, key, model, tokens, timeout, latest_start, previous, last_error, only=None):
+        identifier = uuid.uuid4().hex
+        started = time.monotonic()
+        queue_deadline = min(latest_start, started + self.queue_seconds)
+        queued = False
+        try:
+            while True:
+                if time.monotonic() >= latest_start:
+                    raise GatewayError("timeout")
+                reserve = lambda state, now, policy=None: self._reserve(
+                    state, now, model, tokens, timeout, identifier, previous, last_error, policy, only)
+                result = self.store.update(key, reserve, self.policy_key if self.store.client is not None else None)
+                if isinstance(result, Lease):
+                    if time.monotonic() >= latest_start:
+                        self.store.update(key, lambda state, now: self._cancel(state, now, result))
+                        raise GatewayError("timeout")
+                    return result, time.monotonic() - started if queued else 0
+                if (result.category not in ("rate", "busy", "timeout", "network")
+                    or (result.category != "busy" and time.monotonic() + result.retry_after > queue_deadline)):
+                    raise result
+                if not queued:
+                    if self.queue_slots is None or not self.queue_slots.acquire(blocking=False):
+                        raise result
+                    queued = True
+                    queue_lease(self, identifier, queue_deadline)
+                remaining = queue_deadline - time.monotonic()
+                if remaining <= 0:
+                    raise result
+                time.sleep(min(remaining, random.uniform(0.045, 0.095)))
+        except GatewayError as error:
+            error.queue_seconds = time.monotonic() - started if queued else 0
+            raise
+        finally:
+            if queued:
+                self.queue_slots.release()
+                queue_lease(self, identifier)
+
+    def generate(self, model, estimate, send, usage, *, timeout, attempts=2, deadline=None, observe=None,
+                 minimum_attempt_seconds=None, service="FINAI", only=None, sample=None):
+        model = model.removeprefix("models/")
+        quota_model = self.quota_model(model)
+        key = f"{self.namespace}:{quota_model}"
+        minimum = timeout if minimum_attempt_seconds is None else minimum_attempt_seconds
+        latest_start = float("inf") if deadline is None else deadline - minimum
+        previous = None
+        last_error = None
+        request = context.get() or operation(service)
+        call_id = uuid.uuid4().hex
+        for attempt in range(1, attempts + 1):
+            admission_started = time.monotonic()
+            try:
+                lease, wait = self._acquire(key, quota_model, estimate, timeout, latest_start, previous, last_error, only)
+            except GatewayError as error:
+                publish(self, request, dict(kind="ADMISSION_REJECTED", callId=call_id, model=model,
+                    quotaModel=quota_model, attempt=attempt, outcome=error.category,
+                    queueMs=round(error.queue_seconds * 1000, 2), group=None, credential=None))
+                log.info("gemini_admission_rejected %s", json.dumps({
+                    "model": model, "quota_model": quota_model, "outcome": error.category, "attempt": attempt,
+                    "queue_ms": round(error.queue_seconds * 1000, 2), "retry_after_seconds": error.retry_after,
+                }, separators=(",", ":")))
+                if last_error and (error.category == "busy" or
+                                   (error.category == "timeout" and last_error.category == "rate")):
+                    raise last_error from None
+                raise
+            started = time.monotonic()
+            error, input_tokens, output_tokens = None, None, None
+            try:
+                result = send(lease.credential.secret)
+            except Exception as exc:
+                error = provider_error(exc)
+            else:
+                try:
+                    input_tokens, output_tokens = usage(result)
+                except (TypeError, ValueError, AttributeError, LookupError):
+                    log.warning("gemini_usage_unavailable model=%s", model)
+            finally:
+                elapsed = time.monotonic() - started
+                try:
+                    status = self.store.update(key, lambda state, now:
+                                               self._release(state, now, lease, error, elapsed, input_tokens, attempt))
+                except GatewayError:
+                    status = {"state_update": "unavailable"}
+                category = error.category if error else "success"
+                if sample is not None:
+                    sample(lease.credential.name, elapsed, wait)
+                publish(self, request, dict(kind="PROVIDER_ATTEMPT", callId=call_id, model=model,
+                    quotaModel=quota_model, attempt=attempt, outcome=category, group=lease.credential.group,
+                    credential=lease.credential.name, status=error.upstream_status if error else 200,
+                    inputTokens=input_tokens, outputTokens=output_tokens, providerMs=round(elapsed * 1000, 2),
+                    queueMs=round(wait * 1000, 2), admissionMs=round((started - admission_started) * 1000, 2),
+                    inflight=lease.inflight, fallbackFrom=previous.name if previous and previous != lease.credential else None,
+                    cooldownSeconds=status.get("group_cooldown_seconds") or status.get("cooldown_seconds"),
+                    transitions=status.get("transitions", [])))
+                capacity = self.capacities.get((lease.credential.group, quota_model), Capacity())
+                log.info("gemini_attempt %s", json.dumps({
+                    "model": model, "quota_model": quota_model,
+                    "credential": lease.credential.name, "group": lease.credential.group,
+                    "attempt": attempt, "outcome": category, "fallback": previous is not None and previous != lease.credential,
+                    "upstream_status": error.upstream_status if error else 200,
+                    "latency_ms": round(elapsed * 1000, 2), "queue_ms": round(wait * 1000, 2),
+                    "admission_ms": round((started - admission_started) * 1000, 2),
+                    "credential_inflight_at_admission": lease.credential_inflight,
+                    "inflight_at_admission": lease.inflight, "rpm": lease.rpm, "tpm_estimate": lease.tpm,
+                    "rpd": lease.rpd, "rpm_limit": capacity.rpm or None, "tpm_limit": capacity.tpm or None,
+                    "rpd_limit": capacity.rpd or None, "input_tokens": input_tokens, "output_tokens": output_tokens, **status,
+                }, separators=(",", ":")))
+                if observe:
+                    observe(attempt, category, elapsed)
+            if error is None:
+                return result
+            if error.category in ("invalid", "billing") or attempt == attempts:
+                raise error from None
+            last_error, previous = error, lease.credential
+        raise GatewayError("invalid")
+
+
+def _pool(raw, legacy, raw_limits):
+    groups = json.loads(raw) if raw else {}
+    if not groups and legacy and "YOUR_GEMINI_API_KEY" not in legacy:
+        groups = {"legacy": {"legacy": legacy}}
+    names, secrets, credentials = set(), set(), []
+    if not isinstance(groups, dict):
+        raise ValueError
+    for group, keys in groups.items():
+        if not IDENTIFIER.fullmatch(group) or not isinstance(keys, dict) or not keys:
+            raise ValueError
+        for name, secret in keys.items():
+            if not IDENTIFIER.fullmatch(name) or name in names or not isinstance(secret, str):
+                raise ValueError
+            names.add(name)
+            secret = secret.strip()
+            if not secret:
+                continue
+            if "YOUR_GEMINI_API_KEY" in secret or secret in secrets:
+                raise ValueError
+            secrets.add(secret)
+            credentials.append(Credential(name, group, secret))
+    capacities = {}
+    for group, models in json.loads(raw_limits or "{}").items():
+        if group not in groups:
+            raise ValueError
+        for model, limits in models.items():
+            capacity = Capacity(**limits)
+            if (not MODEL_ID.fullmatch(model) or any(type(value) is not int or value < 0 for value in
+                (capacity.rpm, capacity.tpm, capacity.rpd, capacity.concurrency))
+                or type(capacity.weight) not in (int, float) or not math.isfinite(capacity.weight)
+                or capacity.weight < 0):
+                raise ValueError
+            capacities[group, model] = capacity
+    return credentials, capacities
+
+
+@lru_cache(maxsize=8)
+def _gateway(pool, key, limits, raw_aliases, host, port, password, queue_size, queue_seconds, namespace):
+    try:
+        credentials, capacities = _pool(pool, key, limits)
+        aliases = json.loads(raw_aliases or "{}")
+        if not isinstance(aliases, dict) or any(not MODEL_ID.fullmatch(alias)
+            or not MODEL_ID.fullmatch(model) or model in aliases
+            or any(name == alias for _, name in capacities) for alias, model in aliases.items()):
+            raise ValueError
+        if queue_size < 0 or not math.isfinite(queue_seconds) or queue_seconds < 0:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError, OverflowError):
+        raise GatewayError("configuration") from None
+    client = redis.Redis(host=host, port=port, password=password or None,
+                         socket_connect_timeout=0.25, socket_timeout=0.25,
+                         retry=redis.retry.Retry(redis.backoff.NoBackoff(), 0)) if host else None
+    return Gateway(credentials, capacities, StateStore(client), queue_size=queue_size,
+                   queue_seconds=queue_seconds, namespace=namespace, aliases=aliases)
+
+
+def gateway() -> Gateway:
+    try:
+        # lru_cache can evaluate concurrent misses, which would create independent local counters.
+        with gateway_config_lock:
+            return _gateway(os.getenv("GEMINI_KEY_POOL", ""), os.getenv("GEMINI_API_KEY", "").strip(),
+                            os.getenv("GEMINI_QUOTAS", ""), os.getenv("GEMINI_QUOTA_MODEL_ALIASES", ""),
+                            os.getenv("AI_GATEWAY_REDIS_HOST", ""), int(os.getenv("AI_GATEWAY_REDIS_PORT", "6379")),
+                            os.getenv("AI_GATEWAY_REDIS_PASSWORD", ""), int(os.getenv("AI_GATEWAY_QUEUE_SIZE", "32")),
+                            float(os.getenv("AI_GATEWAY_QUEUE_SECONDS", "1.5")),
+                            os.getenv("AI_GATEWAY_REDIS_NAMESPACE", "finora:gemini:v1"))
+    except ValueError:
+        raise GatewayError("configuration") from None
