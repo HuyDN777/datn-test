@@ -68,12 +68,6 @@ class Category(Base):
     name = Column(String(100), nullable=False)
     kind = Column(String(20), nullable=False, default="EXPENSE") # EXPENSE, INCOME
     icon = Column(String(50), nullable=True)
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     color = Column(String(7), nullable=True)
     is_essential = Column(Boolean, default=False)
 
@@ -149,7 +143,92 @@ class Budget(Base):
     items = relationship("BudgetItem", back_populates="budget", cascade="all, delete-orphan")
 
 class BudgetItem(Base):
+    __tablename__ = "budget_items"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    budget_id = Column(String, ForeignKey("core.budgets.id" if is_postgres else "budgets.id"), nullable=False)
+    category_id = Column(String, ForeignKey("core.categories.id" if is_postgres else "categories.id"), nullable=False)
+    amount = Column("amount", Float, nullable=False, default=0.0)
+    spent_amount = Column("spent_amount", Float, default=0.0)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+    @property
+    def limit_amount(self):
+        return float(self.amount) if self.amount is not None else 0.0
+
+    budget = relationship("Budget", back_populates="items")
+    category = relationship("Category")
+
+class Goal(Base):
+    __tablename__ = "goals"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=False, index=True)
+    name = Column(String(150), nullable=False)
+    target_amount = Column(Float, nullable=False)
+    current_amount = Column(Float, nullable=False, default=0.0)
+    target_date = Column(Date, nullable=True)
+    status = Column(String(20), default="ACTIVE")
+
+class AIChatSession(Base):
+    __tablename__ = "ai_chat_sessions"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=False, index=True)
+    title = Column(String(255), nullable=False, default="Cuộc trò chuyện mới")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+    messages = relationship("AIChatMessage", back_populates="session", cascade="all, delete-orphan", order_by="AIChatMessage.created_at")
+
+class ChildWallet(Base):
+    __tablename__ = "child_wallets"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    group_id = Column(String, nullable=False)
+    user_id = Column(String, nullable=True, index=True)
+    child_name = Column(String(150), nullable=False)
+    balance = Column("balance", Numeric(19, 4), nullable=False, default=0.0)
+    currency = Column(String(3), default="VND")
+    weekly_allowance = Column(Float, nullable=True, default=0.0)
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    group_id = Column(String, primary_key=True)
+    user_id = Column(String, primary_key=True, index=True)
+    role = Column(String(20), default="MEMBER")
+
+class ChildSpendRequest(Base):
+    __tablename__ = "child_spend_requests"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    wallet_id = Column(String, ForeignKey("core.child_wallets.id" if is_postgres else "child_wallets.id"), nullable=False)
+    amount = Column(Float, nullable=False)
+    category_id = Column(String, nullable=True)
+    description = Column(String(300), nullable=False)
+    notes = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, default="PENDING")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+class AIChatMessage(Base):
+    __tablename__ = "ai_chat_messages"
+    __table_args__ = {"schema": "core"} if is_postgres else {}
+    id = Column(String, primary_key=True)
+    session_id = Column(String, ForeignKey("core.ai_chat_sessions.id" if is_postgres else "ai_chat_sessions.id"), nullable=False)
+    author = Column(String(20), nullable=False)
+    text = Column(Text, nullable=False)
+    kind = Column(String(50), default="normal")
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow)
+
+    session = relationship("AIChatSession", back_populates="messages")
+
+def init_db():
+    if "sqlite" in DATABASE_URL:
+        Base.metadata.create_all(bind=engine)
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
