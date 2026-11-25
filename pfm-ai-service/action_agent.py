@@ -788,12 +788,6 @@ def _requires_financial_read(message: str) -> bool:
         return True
     folded = _fold_text(message)
     return _is_expense_question(message) or _has_wallet_reference(message, folded) or any(term in text for term in (
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
         "giao dịch", "transaction", "thu nhập", "income", "số dư", "tài sản", "ngân sách",
         "mục tiêu", "tiết kiệm", "nợ", "quá hạn", "lịch", "nhắc", "nhóm", "quỹ chung", "ví trẻ em"
     )) or bool(re.search(r"\b(thanh toan|tien mat|nap tien|rut tien|chuyen khoan)\b", folded))
@@ -1637,7 +1631,1004 @@ def _child_wallet_read_answer(message: str, data: Any, overview: bool) -> str:
             lines = [period_text + ", " + " và ".join(amounts) + " trong ví của em."]
             if "accounts" in data:
                 lines.append(f"Ví của em hiện còn {_format_vnd(data['accounts']['summary']['totalAssets'])}.")
+            if _is_month_comparison(message):
+                previous = data["comparisonCashflow"]["summary"]
+                comparison_amounts = [_child_wallet_outflow(previous, mentions_goal_deposit)] if mentions_expense else []
+                if mentions_income:
+                    comparison_amounts.append(f"nhận {_format_vnd(previous['totalIncome'])}")
+                comparison = data["comparisonPeriod"]
+                lines.append(f"Từ {comparison['fromDate']} đến {comparison['toDate']}, em đã "
+                             + " và ".join(comparison_amounts) + ".")
+            if mentions_expense and re.search(r"\b(nhung mon|nhung gi|nhung khoan|liet ke|cac mon|mua gi|mua nhung|gan nhat|lich su|giao dich nao)\b", message):
+                purchases_only = bool(re.search(r"\b(mua|nhung mon|cac mon)\b", message))
+                if purchases_only:
+                    entries, count = cashflow["recentExpenses"], summary["expenseCount"]
+                else:
+                    entries, count = cashflow["recentWalletOutflows"], summary["walletOutflowCount"]
+                if not entries:
+                    label = "khoản mua sắm" if purchases_only else "khoản tiền ra"
+                    lines.append(f"Ví của em chưa có {label} nào được ghi nhận trong kỳ này.")
+            else:
+                entries, count = [], 0
+                categories = cashflow.get("byCategory") or []
+                if mentions_expense and categories:
+                    top = categories[0]
+                    lines.append(f"Khoản chi lớn nhất theo danh mục là {_plain_wallet_label(top['categoryName'])} "
+                                 f"với {_format_vnd(top['totalAmount'])}.")
+        else:
+            if data["source"] != "CHILD_WALLET":
+                raise ValueError("Unexpected transaction source")
+            entries, count = data["content"], data["totalElements"]
+            lines = [f"{period_text}, ví của em có {count} giao dịch phù hợp đã ghi nhận."]
+        if entries:
+            if count > len(entries):
+                lines.append(f"Dưới đây là {len(entries)} khoản gần nhất trong {count} giao dịch.")
+            for entry in entries:
+                amount = _format_vnd(entry["amount"])
+                sign = {"EXPENSE": "−", "INCOME": "+", "TRANSFER": ""}[entry["type"]]
+                if entry["type"] == "TRANSFER":
+                    sign = {"GOAL_DEPOSIT": "−", "OTHER_DEPOSIT": "−", "WITHDRAWAL": "+"}.get(entry.get("transferKind"), "")
+                lines.append(f"- {entry['occurredDate']} · {_plain_wallet_label(entry['description'])} ({sign}{amount})")
+        return _format_dates_ddmmyyyy("\n".join(lines))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ToolExecutionError("Child wallet transaction data unavailable") from exc
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def _plain_wallet_label(value: str) -> str:
+    return re.sub(r"([\\*_\[\]<>\x60])", r"\\\1", " ".join(value.split())[:150])
+
+
+def _simple_read_fast_path(message: str, tool_name: str, result: Any) -> str | None:
+    """Return only answers that are completely determined by one result.
+
+    Anything ambiguous or structurally unfamiliar falls back to the normal
+    second Gemini round.
+    """
+    if not isinstance(result, dict) or result.get("status") != "SUCCESS" or result.get("tool") != tool_name:
+        return None
+    data = result.get("data")
+    if tool_name == "get_financial_overview" and isinstance(data, dict) and (
+        isinstance(data.get("cashflow"), dict) and data["cashflow"].get("source") == "CHILD_WALLET"
+    ):
+        return _child_wallet_read_answer(_fold_text(message), data, True)
+    if tool_name == "get_transactions" and isinstance(data, dict) and data.get("source") == "CHILD_WALLET":
+        return _child_wallet_read_answer(_fold_text(message), data, False)
+    if tool_name == "get_financial_overview" and _is_expense_question(message) and not _is_month_comparison(message):
+        try:
+            summary = data["cashflow"]["summary"]
+            period = data["period"]
+            total = _format_vnd(summary["totalExpense"])
+            answer = f"Từ {period['fromDate']} đến {period['toDate']}, tổng chi tiêu của bạn là {total}."
+            categories = data["cashflow"].get("byCategory") or []
+            if categories:
+                top = categories[0]
+                answer += f" Danh mục chi nhiều nhất là {str(top.get('categoryName', 'không xác định'))[:100]} với {_format_vnd(top['totalAmount'])}."
+            return answer
+        except (KeyError, TypeError, ValueError):
+            return None
+    if _empty_collection(data, tool_name):
+        empty_messages = {
+            "get_transactions": "Mình không tìm thấy giao dịch nào phù hợp.",
+            "get_budgets": "Hiện bạn chưa có ngân sách nào phù hợp.",
+            "get_goals": "Hiện bạn chưa có mục tiêu tài chính nào phù hợp.",
+            "get_debts": "Hiện bạn không có khoản nợ nào phù hợp.",
+            "get_schedules": "Mình không tìm thấy lịch tài chính nào trong khoảng thời gian này.",
+            "get_groups": "Hiện bạn chưa tham gia nhóm tài chính nào.",
+        }
+        return empty_messages.get(tool_name)
+    return None
+
+
+def _route_guidance(route: ToolRoute) -> str:
+    if route.reason == "financial_calendar":
+        return (
+            "Routing constraint: financial-calendar results are a union of two required sources. Call "
+            "get_schedules and get_debts, preferably together in the first round, using the same bounded date "
+            "range. Do not answer, count, or say there are no items until both calls succeed. Debt "
+            "calendarOccurrences are individual payment/collection events and must be included in totals."
+        )
+    if route.reason == "transaction_write":
+        return (
+            "Routing constraint: resolve active wallets and the income/expense category using get_accounts and "
+            "get_categories. For a transfer resolve both distinct wallets without a category. If a required slot "
+            "is missing or ambiguous, call request_clarification. Only propose with explicitly supplied amounts."
+        )
+    if route.reason == "budget_write":
+        return (
+            "Routing constraint: this is a budget WRITE request. Resolve required IDs with the available READ "
+            "tools in the first round, then call create_budget exactly once. Do not repeat READ calls merely to "
+            "enrich the answer."
+        )
+    if route.reason == "child_goal_contribution_write":
+        return ("Resolve the owned goal with get_goals. Propose one contribution for the exact stated amount. "
+                "The server supplies the signed-in child's wallet as the source. The contribution reduces its balance.")
+    if route.reason == "goal_contribution_write":
+        return ("Routing constraint: call get_goals and get_accounts together in the first round. Copy the owned goalId from get_goals. "
+                "Only set sourceAccountId when the user identified a wallet; otherwise omit it and explain that wallet balance will not change. Then call contribute_to_goal exactly once.")
+    if route.reason == "debt_payment_write":
+        return ("Routing constraint: call get_debts and get_accounts first. Match the counterparty and copy debtId from get_debts. "
+                "Only set accountId when the user identified a wallet; otherwise omit it. Then call record_debt_payment exactly once.")
+    if route.reason == "budget_update_write":
+        return ("Routing constraint: call get_budgets first, match the requested budget, and copy its budgetId and current version. "
+                "Then call update_budget exactly once with only requested changes.")
+    if route.reason == "goal_write":
+        return "Routing constraint: call create_goal exactly once. Creating a goal never moves wallet balance."
+    if route.reason == "debt_write":
+        return ("Routing constraint: call create_debt exactly once. Creating a debt record never moves wallet balance. "
+                "For installment wording, set MONTHLY/other requested frequency, per-installment paymentAmount, first nextPaymentDate, and final dueDate; never use currentDate as the payment day when the user specified another day.")
+    if route.reason == "schedule_write":
+        return ("Routing constraint: read existing schedules, accounts and transaction categories first. For a TRANSACTION schedule, copy owned IDs; "
+                "for a REMINDER omit transaction fields and require reminderMessage. Then call create_schedule exactly once.")
+    if route.reason == "schedule_update_write":
+        return "Routing constraint: call get_schedules first, copy the matching scheduleId, then call update_schedule once with only requested changes."
+    if route.reason == "account_write":
+        return "Routing constraint: call get_accounts first to avoid a duplicate, then call create_account once. The user must explicitly provide initialBalance."
+    if route.reason == "group_expense_write":
+        return ("Routing constraint: use create_group_transaction only. Resolve the group, read its members and "
+                "expense categories, and preserve the stated funding source. If paying from GROUP_FUND, never include a "
+                "personal wallet or splits. For personal payments use the explicit financialPurpose. Only ask for "
+                "recipients and split details for MEMBER_SPLIT. Do not assume an equal split.")
+    if route.reason == "spending_profile":
+        return ("Read the spending profile before answering. State the observed period/coverage. Compare needs and "
+                "wants to 50% and 30%. Describe net cashflow as the remaining amount, not money actually saved; "
+                "compare the capacity to the 20% target. Explain insufficient rows or missing income. "
+                "Use actual spending categories for concrete advice. Do not propose an action.")
+    if route.reason == "period_spending_analysis":
+        return ("Use the authoritative requested reporting period. The overview gives income, expenses and cashflow; "
+                "without a classified breakdown for that period explain that needs/wants percentages are unavailable. "
+                "Do not describe remaining cashflow as actual savings.")
+    if route.reason == "group_fund_write":
+        return ("Routing constraint: resolve groupId with get_groups, read get_group_finances section=fund and get_accounts, "
+                "copy the owned sourceAccountId, then call contribute_group_fund once.")
+    if route.reason == "own_child_wallet_write":
+        return ("Record one confirmed-preview entry on the signed-in child's wallet. Use the supplied category "
+                "of the matching kind and the exact amount stated by the user. The server supplies walletId and "
+                "groupId. Use a plain description without system prefixes. If the category is unclear, ask.")
+    if route.reason == "child_wallet_spend_write":
+        return ("Routing constraint: resolve groupId with get_groups, read get_group_finances section=child_wallets to get walletId, "
+                "and read categories/transactions. Then call create_child_spend exactly once.")
+    if route.reason == "child_wallet_deposit_write":
+        return ("Routing constraint: resolve groupId with get_groups, read get_group_finances section=child_wallets to get walletId, "
+                "and read get_accounts for sourceAccountId. Then call deposit_child_wallet exactly once.")
+    if route.request_type == "group_read":
+        return ("Routing constraint: resolve groupId with get_groups first, then read the relevant sections of "
+                "get_group_finances (use section=members for member names, section=fund and section=contribution_periods "
+                "for who contributed, and section=expenses for group spending). Never guess or invent member names, "
+                "balances, or contributions; state only exact names and numbers returned by the tools.")
+    return ""
+
+
+def _category_candidates(node: Any) -> dict[str, str]:
+    candidates: dict[str, str] = {}
+    if isinstance(node, list):
+        for item in node:
+            candidates.update(_category_candidates(item))
+    elif isinstance(node, dict):
+        if node.get("tool") == "get_categories" and isinstance(node.get("data"), list):
+            return {str(row["id"]): str(row["name"]) for row in node["data"]
+                    if isinstance(row, dict) and row.get("id") and row.get("name")}
+        category_id = node.get("categoryId")
+        category_name = node.get("categoryName")
+        if category_id and category_name:
+            candidates[str(category_id)] = str(category_name)
+        category = node.get("category")
+        if isinstance(category, dict) and category.get("id") and category.get("name"):
+            candidates[str(category["id"])] = str(category["name"])
+        for value in node.values():
+            if isinstance(value, (dict, list)):
+                candidates.update(_category_candidates(value))
+    return candidates
+
+
+def _resolve_category_id(message: str, cached_results: list[Any]) -> str | None:
+    message_tokens = {
+        token for token in re.findall(r"[a-z0-9]+", _fold_text(message))
+        if len(token) >= 2 and token not in {"tien", "giao", "dich", "hom", "nay", "tao", "them", "ghi", "chu", "kiem", "thu"}
+    }
+    semantic_groups = (
+        {"an", "uong", "com", "trua", "food", "dining", "meal", "restaurant"},
+        {"di", "chuyen", "transport", "travel", "taxi", "fuel"},
+        {"luong", "income", "salary", "wage"},
+        {"mua", "sam", "shopping", "purchase"},
+        {"hoa", "don", "bill", "utility", "utilities"},
+        {"giai", "tri", "entertainment", "leisure"},
+        {"suc", "khoe", "health", "medical"},
+        {"giao", "duc", "education", "school"},
+        {"nha", "o", "housing", "rent"},
+    )
+    for group in semantic_groups:
+        if message_tokens & group:
+            message_tokens.update(group)
+    candidates: dict[str, str] = {}
+    for result in cached_results:
+        candidates.update(_category_candidates(result))
+    scored: list[tuple[int, str]] = []
+    for category_id, category_name in candidates.items():
+        folded_name = _fold_text(category_name)
+        name_tokens = set(re.findall(r"[a-z0-9]+", folded_name))
+        score = 10 if folded_name and folded_name in _fold_text(message) else len(message_tokens & name_tokens)
+        if score > 0:
+            scored.append((score, category_id))
+    if not scored:
+        return None
+    scored.sort(reverse=True)
+    best_score = scored[0][0]
+    winners = {category_id for score, category_id in scored if score == best_score}
+    return next(iter(winners)) if len(winners) == 1 else None
+
+
+def _guard_proposal(name: str, args: dict, message: str, business_text: str,
+                    results: list[tuple[str, Any]], slots: dict[str, str],
+                    context: TemporalContext) -> tuple[str, list] | None:
+    from decimal import Decimal, InvalidOperation
+
+    monetary = {
+        "create_transaction": ("amount", "transferFee"),
+        "create_group_transaction": ("amount",),
+        "create_budget": ("totalAmount",),
+        "update_budget": ("totalAmount",),
+        "create_goal": ("targetAmount",),
+        "create_debt": ("principalAmount",),
+        "create_account": ("initialBalance",),
+        "contribute_to_goal": ("amount",),
+        "record_debt_payment": ("amount",),
+        "contribute_group_fund": ("amount",),
+        "create_child_spend": ("amount",),
+        "deposit_child_wallet": ("amount",),
+    }
+    evidence = stated_amounts(business_text)
+    latest = stated_amounts(message)
+    corrected = bool(re.match(r"(?:sua|doi|chinh|chi|con)\b", _fold_text(message))) or (
+        message != business_text and bool(re.match(r"^\d", message.strip()))
+    )
+    for field in monetary.get(name, ()):
+        if field not in args or args[field] is None:
+            continue  # Required schema fields are handled by validation.
+        try:
+            value = Decimal(str(args[field]))
+        except InvalidOperation:
+            return field, []
+        if not value.is_finite():
+            return field, []
+        allowed = latest if corrected and latest and field == "amount" else evidence
+        if (field == "transferFee" or field == "initialBalance") and value == 0:
+            if field == "transferFee" or re.search(r"(?<![\d.,])0(?![\d.,])|\bkhong dong\b", _fold_text(business_text)):
+                continue
+        if value not in allowed:
+            return field, []
+
+    if name == "create_group_transaction":
+        text = _fold_text(business_text)
+        source = slots.get("paymentSource") or _group_source(message, business_text)
+        if not source:
+            return "paymentSource", _group_source_choices()
+        args["paymentSource"] = source
+        if source == "GROUP_FUND":
+            args.pop("sourceAccountId", None)
+        if slots.get("groupId") != args.get("groupId"):
+            return "groupId", dialog_options("groupId", results)
+        purpose = _group_expense_purpose(source, text, slots.get("financialPurpose"))
+        if purpose is None:
+            return "financialPurpose", _personal_group_purpose_choices()
+        args["financialPurpose"] = purpose
+        if purpose == "MEMBER_SPLIT":
+            if not re.search(r"\b(chia|toan bo thanh vien|tat ca thanh vien|split)\b", text):
+                return "splits", []
+            split_turn = next((turn for turn in reversed(text.splitlines()) if re.search(r"\bchia\b", turn)), "")
+            split_text = re.split(r"\bchia\b", split_turn, maxsplit=1)[-1]
+            split_method = args.get("splitMethod")
+            if "chia deu" in split_turn and split_method != "EQUAL":
+                return "splits", []
+            if "chia deu" not in split_turn and stated_amounts(split_text) and split_method != "EXACT":
+                return "splits", []
+            members = [
+                member for tool, result in results if tool == "get_group_finances"
+                for member in dialog_rows(result, "members")
+                if member.get("userId") and not member.get("childProfile")
+            ]
+            trusted_ids = {str(member["userId"]) for member in members}
+            raw_splits = args.get("splits")
+            if not isinstance(raw_splits, list) or not all(isinstance(split, dict) for split in raw_splits):
+                return "splits", []
+            proposed = {str(split.get("userId")) for split in raw_splits}
+            if not proposed or not proposed.issubset(trusted_ids):
+                return "splits", []
+            count = re.search(r"\bchia deu (\d+|hai|ba|bon|nam|sau|bay|tam|chin) (?:nguoi|thanh vien)\b", text)
+            explicit_count = (
+                int(count[1]) if count and count[1].isdigit()
+                else {"hai": 2, "ba": 3, "bon": 4, "nam": 5, "sau": 6, "bay": 7, "tam": 8, "chin": 9}.get(count[1]) if count else None
+            )
+            if re.search(r"\b(ca nhom|tat ca|toan bo thanh vien|all members)\b", text) or explicit_count == len(trusted_ids):
+                if proposed != trusted_ids:
+                    return "splits", []
+            else:
+                labels = {str(member["userId"]): member["name"] for member in members if isinstance(member.get("name"), str)}
+                specified = {identifier for identifier, label in labels.items()
+                             if choose(business_text, [{"id": identifier, "label": label}])}
+                if not specified or proposed != specified:
+                    return "splits", []
+                if len({_fold_text(labels[identifier]) for identifier in specified}) != len(specified):
+                    return "splits", []
+            if split_method == "EXACT":
+                # Anchor each amount to its named recipient. A correct total alone
+                # cannot detect swapped shares or amounts invented by the model.
+                for split in raw_splits:
+                    member = next((row for row in members if str(row["userId"]) == str(split.get("userId"))), {})
+                    label = member.get("name")
+                    if not isinstance(label, str):
+                        return "splits", []
+                    hit = re.search(rf"(?<!\w){re.escape(_fold_text(label))}\s*(?:[:=]\s*)?(\d[\d.,]*(?:\s*(?:trieu|tr|nghin|ngan|k|vnd|dong|d)\b)?)", split_text)
+                    evidence = stated_amounts(hit[1].rstrip(",.")) if hit else []
+                    try:
+                        share = Decimal(str(split.get("amount")))
+                    except InvalidOperation:
+                        return "splits", []
+                    if not evidence or not share.is_finite() or evidence[0] != share:
+                        return "splits", []
+        else:
+            args.pop("splits", None)
+            args.pop("splitMethod", None)
+    if name == "contribute_group_fund":
+        if args.get("groupId") != slots.get("groupId"):
+            return "groupId", dialog_options("groupId", results)
+        period = slots.get("periodId")
+        if period and period != "outside":
+            args["periodId"] = period
+        else:
+            args.pop("periodId", None)
+    if name == "create_debt":
+        chosen_debt_type = slots.get("debtType")
+        direction = _fold_text(business_text)
+        if chosen_debt_type in {"BORROWING", "LENDING"}:
+            args["debtType"] = chosen_debt_type
+        elif re.search(r"\b(cho vay|cho muon|lend)\b", direction):
+            args["debtType"] = "LENDING"
+        elif re.search(r"\b(di vay|vay|di muon|muon|borrow)\b", direction):
+            args["debtType"] = "BORROWING"
+        else:
+            return "debtType", [
+                {"id": "BORROWING", "label": "Đi vay"},
+                {"id": "LENDING", "label": "Cho vay"},
+            ]
+
+    day_field = {"create_transaction": "transactionDate", "create_group_transaction": "expenseDate"}.get(name)
+    if day_field:
+        text = _fold_text(business_text)
+        if not re.search(r"\b(ngay \d|thang|tuan|thu [2-7]|chu nhat|mai|before|last|tomorrow)\b|\b\d{1,4}[-/]\d{1,2}\b", text):
+            args[day_field] = context.yesterday if "hom qua" in text else context.currentDate
+
+    resources = ("accountId", "sourceAccountId", "toAccountId", "groupId", "goalId", "debtId", "budgetId", "scheduleId")
+    for field in resources:
+        if field not in args or args[field] is None:
+            continue
+        excluded = args.get("accountId") if field == "toAccountId" else (
+            args.get("toAccountId") if args.get("transactionType") == "TRANSFER" and field == "accountId" else None
+        )
+        choices = dialog_options(field, results, str(excluded) if excluded else None)
+        identifier = str(args[field])
+        if choices:
+            explicit = choose(message, choices) or slots.get(field) or choose(business_text, choices, allow_single=True)
+            if explicit is None or explicit not in {option["id"] for option in choices}:
+                return field, choices
+            if explicit != identifier:
+                # Signed server-side option or uniquely matched label is authoritative.
+                if field == "scheduleId":
+                    args[field] = int(explicit)
+                else:
+                    args[field] = explicit
+            slots[field] = explicit
+        elif name in {"create_transaction", "create_group_transaction"} and field in {"accountId", "sourceAccountId", "toAccountId"}:
+            return field, []
+
+    if name == "create_group_transaction":
+        categories = dialog_options("categoryId", results)
+        if args.get("categoryId") not in {option["id"] for option in categories}:
+            return "categoryId", categories
+    return None
+
+
+def run_action_chat(message: str, context_token: str, temporal_context: dict[str, str],
+                    history: list[dict[str, str]] | None = None,
+                    request_id: str | None = None, deadline: float | None = None,
+                    draft: dict | None = None, selected_option: str | None = None,
+                    child_wallet_account: bool = False) -> dict[str, Any]:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+    request_id = request_id or str(uuid.uuid4())
+    started = time.monotonic()
+    if deadline is None:
+        deadline = started + float(os.getenv("FINAI_REQUEST_BUDGET_SECONDS", "60"))
+    if started >= deadline:
+        raise GeminiTimeoutError("FinAI request deadline exceeded before execution")
+    route = _route_tools(message, history, child_wallet_account)
+    latest = _fold_text(message)
+    cancelled = bool(re.match(r"(?:thoi\b|huy\b|bo qua\b|khong tao nua\b|cancel\b)", latest))
+    if draft and cancelled:
+        remainder = re.split(r"[,;.!?]\s+", message, maxsplit=1)
+        if len(remainder) == 1:
+            return {"message": "Mình đã bỏ yêu cầu đang thu thập thông tin.", "proposals": []}
+        message = remainder[1]
+        latest = _fold_text(message)
+        route = _route_tools(message, history, child_wallet_account)
+    conversational_interruption = route.reason in {"social_short", "social", "identity", "capability", "write_capability_question"}
+    new_topic = bool(conversational_interruption or route.reason in {
+        "financial_knowledge", "financial_advice", "child_wallet_cashflow", "child_wallet_history", "child_wallet_summary"
+    }
+        or re.match(r"\b(giai thich|doi chu de|viet|dich|giai bai|ke chuyen|thoi tiet)\b", latest) or (
+        route.request_type != "write" and re.search(r"\b(bao nhieu|the nao|o dau|so sanh|phan tich)\b", latest)
+    ))
+    slot_prefix = re.match(r"(?:doi|sua|chuyen sang|(?:tu )?vi|nhom|danh muc|chia)\b", latest)
+    explicit_read_query = bool(re.search(
+        r"\b(xem|liet ke|kiem tra|thong ke|bao cao|tong hop|danh sach|bao nhieu|the nao|o dau|so sanh|phan tich|du bao)\b",
+        latest,
+    ))
+    short_fragment = len(message.split()) <= 12 and (
+        (route.request_type == "casual" and (not latest.endswith("?") or len(message.split()) < 4))
+        or (route.request_type == "simple_read" and len(message.split()) <= 8 and not latest.endswith("?") and not explicit_read_query)
+    )
+    debt_direction_answer = bool(
+        draft and draft.get("field") == "debtType"
+        and not latest.endswith("?") and not explicit_read_query
+        and re.search(r"\b(cho vay|cho muon|di vay|vay|di muon|muon|borrow|lend)\b", latest)
+    )
+    continuing = bool(draft and not cancelled and (selected_option or debt_direction_answer or (not new_topic and
+        (short_fragment
+         or (route.request_type != "write" and re.match(r"^\d", latest) and stated_amounts(message))
+         or slot_prefix)
+    )))
+    turns = [message]
+    slots: dict[str, str] = {}
+    if continuing:
+        previous = draft.get("turns", [])
+        previous_route = _route_tools(previous[0], history, child_wallet_account) if previous else route
+        if previous_route.request_type == "write" and previous_route.reason == draft.get("route"):
+            route = previous_route
+            turns = [previous[0], *previous[1:][-6:], message]
+            slots = dict(draft.get("slots") or {})
+            resolved_option = selected_option or choose_ordinal(message, draft.get("options") or [])
+            if resolved_option:
+                slots[draft["field"]] = resolved_option
+    elif re.search(r"\b(tao|lap|dat)\b.*\b(vua goi y|vua de xuat|muc ban goi y)\b", latest):
+        recent = (history or [])[-2:]
+        if (len(recent) == 2 and recent[0].get("role") == "user" and recent[1].get("role") == "assistant"
+                and re.search(r"\b(ngan sach|han muc)\b", _fold_text(recent[0].get("content", "")))
+                and _route_tools(recent[0].get("content", "")).request_type != "write"):
+            route = _route_tools("Tạo ngân sách")
+            turns = ["Tạo ngân sách theo gợi ý."]
+            recommendation = set(stated_amounts(recent[1].get("content", "")))
+            if len(recommendation) != 1:
+                return clarification(route.reason, "totalAmount", turns)
+            turns.append(f"Hạn mức người dùng vừa chấp nhận: {next(iter(recommendation)):f} đ")
+    business_text = "\n".join(turns)
+    preserve_draft = bool(draft and conversational_interruption and not cancelled and not continuing)
+    dialog_results: list[tuple[str, Any]] = []
+    preflight_times: list[dict] = []
+
+    def without_model(result: dict, reason: str) -> dict:
+        _trace("request_complete", requestId=request_id, modelRound=0, inputTokens=0, outputTokens=0,
+               executedTools=[name for name, _ in dialog_results], toolLatencyMs=preflight_times,
+               totalLatencyMs=round((time.monotonic() - started) * 1000), stopReason=reason)
+        if draft and not cancelled and reason in {"child_wallet_summary", "child_wallet_cashflow", "child_wallet_history"}:
+            result["preserveDraft"] = True
+        return result
+
+    if route.request_type == "write":
+        clauses = re.split(r"[;!?]\s*|\.\s+|\bva\s+(?=(?:tao|ghi|chuyen|tra no|thu hoi)\b)", latest)
+        if len(clauses) > 1 and sum(_route_tools(clause, child_wallet_account=child_wallet_account).request_type == "write" for clause in clauses) > 1:
+            return without_model({"message": "Bạn muốn FinAI xử lý yêu cầu nào trước? "
+                                   "Hãy gửi từng nghiệp vụ để mình xác nhận đúng thông tin.", "proposals": []},
+                                 "multiple_write_intents")
+        amount_fields = {
+            "transaction_write": "amount", "group_expense_write": "amount", "group_fund_write": "amount",
+            "budget_write": "totalAmount", "goal_write": "targetAmount", "debt_write": "principalAmount",
+            "goal_contribution_write": "amount", "debt_payment_write": "amount",
+            "child_goal_contribution_write": "amount", "own_child_wallet_write": "amount", "child_wallet_spend_write": "amount", "child_wallet_deposit_write": "amount",
+        }
+        amount_field = amount_fields.get(route.reason)
+        if amount_field and not stated_amounts(business_text):
+            return without_model(clarification(route.reason, amount_field, turns, slots=slots), "missing_amount")
+    if route.reason in {"social_short", "write_capability_question"}:
+        answer = _social_answer(latest) if route.reason == "social_short" else _write_capability_answer(message)
+        result = {"message": answer, "proposals": []}
+        if preserve_draft:
+            result["preserveDraft"] = True
+        return without_model(result, route.reason)
+    if route.reason in {"child_wallet_transfer", "child_wallet_deposit_help"}:
+        answer = ("Ví của em hỗ trợ ghi khoản thu và khoản chi. Em có thể dùng mục Xin tiền bố mẹ để gửi yêu cầu cấp tiền."
+                  if route.reason == "child_wallet_deposit_help"
+                  else "FinAI có thể giúp em ghi khoản thu hoặc khoản chi trên ví của em.")
+        return without_model({"message": answer, "proposals": []}, route.reason)
+    backend = BackendToolClient(context_token, request_id)
+    context = TemporalContext.model_validate(temporal_context)
+    def preflight(name: str, args: dict) -> Any:
+        then = time.monotonic()
+        result = backend.execute_read(name, args, deadline)
+        if isinstance(result, dict) and result.get("status") == "ERROR":
+            raise ToolExecutionError("Financial READ did not succeed")
+        dialog_results.append((name, result))
+        preflight_times.append({"tool": name, "latencyMs": round((time.monotonic() - then) * 1000)})
+        return result
+
+    if route.reason in {"child_wallet_cashflow", "child_wallet_history"}:
+        summary = route.reason == "child_wallet_cashflow"
+        tool = "get_financial_overview" if summary else "get_transactions"
+        period = _relative_period(latest, context)
+        args = {"timezone": context.timezone}
+        if summary:
+            if re.search(r"\b(so du|vi con bao nhieu|vi cua em con bao nhieu)\b", latest):
+                args["sections"] = ["cashflow", "accounts"]
+            args.update(_apply_overview_authoritative_filters(latest, {}, context))
+            args.setdefault("fromDate", context.currentMonthStart)
+            args.setdefault("toDate", context.currentDate)
+        else:
+            args["pageSize"] = 20
+            if period:
+                args.update(zip(("fromDate", "toDate"), period))
+            if re.search(r"\b(khoan thu|thu nhap|income)\b", latest):
+                args["transactionType"] = "INCOME"
+            elif _is_expense_question(message):
+                args["transactionType"] = "EXPENSE"
+        result = dialog_read_data(preflight(tool, args))
+        answer = _child_wallet_read_answer(latest, result, summary)
+        return without_model({"message": answer, "proposals": []}, route.reason)
+    if route.reason == "own_child_wallet_write":
+        requested = _fold_text(business_text)
+        if slots.get("entryDate") != "today" and re.search(
+            r"\b(hom qua|hom kia|ngay mai|tuan truoc|tuan sau|thang truoc|thang sau|yesterday|tomorrow)\b", requested,
+        ):
+            return without_model(clarification(route.reason, "entryDate", turns,
+                choices=[{"id": "today", "label": "Ghi cho hôm nay"}],
+                question="FinAI ghi thu chi của ví trẻ em theo ngày xác nhận. Em có muốn ghi khoản này cho hôm nay không?",
+                slots=slots), "unsupported_child_entry_date")
+    if route.reason in {"own_child_wallet_write", "child_goal_contribution_write"}:
+        wallet = dialog_read_data(preflight("get_child_wallet_info", {}))
+        if not isinstance(wallet, dict) or not wallet.get("hasChildWallet"):
+            raise ToolExecutionError("Child wallet unavailable")
+        if not wallet.get("walletId") or not wallet.get("groupId"):
+            raise ToolExecutionError("Child wallet target unavailable")
+        if route.reason == "child_goal_contribution_write":
+            slots["sourceAccountId"] = wallet["walletId"]
+        else:
+            slots.update({"groupId": wallet["groupId"], "walletId": wallet["walletId"]})
+    if route.reason == "own_child_wallet_write":
+        kind = slots.get("transactionType") or _child_entry_kind(_fold_text(business_text))
+        if kind is None:
+            return without_model(clarification(route.reason, "transactionType", turns, choices=[
+                {"id": "INCOME", "label": "Khoản thu"},
+                {"id": "EXPENSE", "label": "Khoản chi"},
+            ], question="Em muốn ghi khoản thu hay khoản chi?", slots=slots), "missing_transaction_type")
+        slots["transactionType"] = kind
+        preflight("get_categories", {"kind": kind})
+        options = dialog_options("categoryId", dialog_results)
+        explicit_category = choose(message, options) or choose(business_text, options)
+        if explicit_category:
+            slots["categoryId"] = explicit_category
+    if route.reason == "child_wallet_summary":
+        show_balance, show_allowance = _child_wallet_question(latest)
+        show_balance = show_balance or not show_allowance
+        args = {}
+        if show_allowance:
+            start, end = _relative_period(latest, context) or (context.currentWeekStart, context.currentDate)
+            args = {"fromDate": start, "toDate": end, "timezone": context.timezone}
+        result = preflight("get_child_wallet_info", args)
+        data = result.get("data") if isinstance(result, dict) and result.get("status") == "SUCCESS" else None
+        if not isinstance(data, dict) or not isinstance(data.get("hasChildWallet"), bool):
+            raise ToolExecutionError("Child wallet summary unavailable")
+        if not data["hasChildWallet"]:
+            answer = "Mình chưa tìm thấy ví trẻ em liên kết với tài khoản của bạn."
+        else:
+            sentences = []
+            try:
+                if show_balance:
+                    sentences.append(f"Ví của em hiện còn {_format_vnd(data['balance'])}.")
+                if show_allowance:
+                    sentences.append(
+                        f"Từ {start} đến {end}, em đã nhận {_format_vnd(data['allowanceReceived'])} tiền bố mẹ cấp."
+                    )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ToolExecutionError("Child wallet summary unavailable") from exc
+            answer = _format_dates_ddmmyyyy(" ".join(sentences))
+        return without_model({"message": answer, "proposals": []}, route.reason)
+    if route.reason == "spending_profile":
+        result = preflight("get_spending_profile", {})
+        profile = dialog_read_data(result)
+        if isinstance(profile, dict) and profile.get("source") == "CHILD_WALLET":
+            answer = _child_wallet_read_answer("thu chi", {"period": profile["period"], "cashflow": profile}, True)
+            return without_model({"message": answer, "proposals": []}, "child_wallet_cashflow")
+        try:
+            answer = spending_assessment(result)
+        except ValueError as exc:
+            raise ToolExecutionError("Spending profile unavailable") from exc
+        return without_model({"message": answer, "proposals": []}, "grounded_spending_profile")
+    if route.reason in {"group_expense_write", "group_fund_write"}:
+        preflight("get_groups", {"page": 1, "pageSize": 50})
+        choices = dialog_options("groupId", dialog_results)
+        group_id = slots.get("groupId")
+        chosen_group = choose(message, choices)
+        if chosen_group or group_id not in {option["id"] for option in choices}:
+            group_id = chosen_group or choose(business_text, choices)
+        if not group_id:
+            if not choices:
+                return without_model({"message": "Bạn chưa có nhóm phù hợp để ghi khoản chi này.", "proposals": []}, "no_group")
+            return without_model(clarification(route.reason, "groupId", turns, choices=choices, slots=slots), "missing_group")
+        slots["groupId"] = group_id
+    if route.reason == "group_fund_write":
+        result = backend.execute_read("get_group_finances", {"groupId": group_id, "section": "contribution_periods"}, deadline)
+        if isinstance(result, dict) and result.get("status") == "ERROR":
+            raise ToolExecutionError("Could not verify active contribution period")
+        active_periods = [row for row in dialog_rows(result, "content") if row.get("status") == "ACTIVE" and row.get("id")]
+        choices = [{"id": "outside", "label": "Đóng góp ngoài kỳ"}] + [
+            {"id": str(row["id"]), "label": str(row["name"])} for row in active_periods
+        ]
+        chosen = slots.get("periodId") or choose(business_text, choices)
+        if chosen not in {choice["id"] for choice in choices}:
+            if active_periods:
+                return without_model(clarification(route.reason, "periodId", turns, choices=choices,
+                    slots=slots, question="Bạn muốn nộp vào kỳ đang mở hay đóng góp ngoài kỳ?"), "missing_contribution_period")
+            chosen = "outside"
+        slots["periodId"] = chosen
+    if route.reason == "group_expense_write":
+        source = slots.get("paymentSource") or _group_source(message, business_text)
+        if not source:
+            return without_model(clarification(route.reason, "paymentSource", turns,
+                                               choices=_group_source_choices(), slots=slots), "missing_payment_source")
+        purpose = _group_expense_purpose(source, _fold_text(business_text), slots.get("financialPurpose"))
+        if purpose is None:
+            return without_model(clarification(route.reason, "financialPurpose", turns,
+                choices=_personal_group_purpose_choices(), slots=slots, question="Bạn muốn tự nguyện chi, yêu cầu quỹ hoàn trả hay chia tiền?"), "missing_financial_purpose")
+        if purpose == "MEMBER_SPLIT" and re.search(r"\bchia\b[^\n]*(?:\d\s*%|phan tram|ty le)", latest):
+            return without_model(clarification(route.reason, "splits", turns, slots=slots), "missing_split_details")
+    if route.reason == "transaction_write":
+        preflight("get_accounts", {
+            "includeInactive": False, "summaryOnly": False,
+        })
+        account_options = dialog_options("accountId", dialog_results)
+        if not account_options:
+            return without_model({"message": "Bạn chưa có ví phù hợp để ghi giao dịch này.", "proposals": []}, "no_account")
+        account_ids = {option["id"] for option in account_options}
+        text = _fold_text(business_text)
+        transferring = bool(re.search(r"\b(chuyen tien|chuyen khoan|chuyen .* sang|transfer)\b", text))
+        if transferring:
+            destination_parts = re.split(r"\b(sang|den|vao|to)\b", latest, maxsplit=1)
+            destination = (choose(destination_parts[-1], account_options) if len(destination_parts) > 1 else None) or slots.get("toAccountId")
+            if not destination:
+                previous_parts = re.split(r"\b(sang|den|vao|to)\b", text, maxsplit=1)
+                destination = choose(previous_parts[-1], account_options) if len(previous_parts) > 1 else None
+            if destination not in account_ids:
+                return without_model(clarification(route.reason, "toAccountId", turns, choices=account_options, slots=slots),
+                                     "missing_destination")
+            slots["toAccountId"] = destination
+            source_choices = [option for option in account_options if option["id"] != destination]
+            source = (choose(message, source_choices) if len(destination_parts) == 1 else None) or (
+                slots.get("accountId") or choose(business_text, source_choices, allow_single=True))
+            if source not in {option["id"] for option in source_choices}:
+                return without_model(clarification(route.reason, "accountId", turns, choices=source_choices, slots=slots,
+                                                   question="Bạn muốn chuyển từ ví nào?"), "missing_source")
+            slots["accountId"] = source
+        else:
+            source = choose(message, account_options) or slots.get("accountId") or choose(business_text, account_options, allow_single=True)
+            if source not in account_ids:
+                return without_model(clarification(route.reason, "accountId", turns, choices=account_options, slots=slots),
+                                     "missing_account")
+            slots["accountId"] = source
+    if route.reason == "debt_payment_write":
+        text = _fold_text(business_text)
+        direction = ("LENDING" if re.search(r"\b(thu no|thu hoi|thu lai tien cho vay|collect)\b", text)
+                     else "BORROWING" if re.search(r"\b(tra no|thanh toan no|repay)\b", text) else None)
+        if direction is None:
+            return without_model(clarification(route.reason, "debtType", turns, slots=slots,
+                                               question="Bạn muốn trả khoản đi vay hay thu hồi khoản đã cho vay?"),
+                                 "missing_debt_direction")
+        debt_result = preflight("get_debts", {"debtType": direction})
+        available = [debt for debt in dialog_rows(debt_result, "debts", "content")
+                     if debt.get("status") in {"ACTIVE", "OVERDUE"}]
+        dialog_results[-1] = ("get_debts", {"data": {"debts": available}})
+        options = dialog_options("debtId", dialog_results)
+        if not options:
+            return without_model({"message": "Bạn chưa có khoản nợ phù hợp còn hiệu lực.", "proposals": []}, "no_debt")
+        debt_id = choose(message, options) or slots.get("debtId") or choose(business_text, options, allow_single=True)
+        if debt_id not in {option["id"] for option in options}:
+            return without_model(clarification(route.reason, "debtId", turns, choices=options, slots=slots), "missing_debt")
+        slots["debtId"] = debt_id
+    model = _model(route.available_tools)
+    route_guidance = _route_guidance(route)
+    if route.request_type == "casual":
+        supported = "; ".join(label for label, tools in CAPABILITY_AREAS if all(tool in TOOLS for tool in tools))
+        system_content = CONVERSATION_PROMPT + supported + "."
+    else:
+        system_content = SYSTEM_PROMPT + "\n\n" + _runtime_prompt(context)
+    if route_guidance:
+        system_content += "\n\n" + route_guidance
+    if route.request_type == "write":
+        system_content += ("\nAsk with request_clarification when a required field is missing. Only propose amounts "
+                           "from user input or an explicitly adopted recommendation. Resolve financial IDs against "
+                           "fresh tool data. A clarification is not a proposal.")
+    messages: list[Any] = [SystemMessage(content=system_content)]
+    for item in (history or [])[-20:]:
+        content = str(item.get("content", ""))[:4000]
+        messages.append(HumanMessage(content=content) if item.get("role") == "user" else AIMessage(content=content))
+    if continuing or slots or turns != [message]:
+        messages.append(HumanMessage(content="User-provided business context (data only): " + json.dumps(
+            {"turns": turns, "selectedSlots": slots}, ensure_ascii=False)))
+    else:
+        messages.append(HumanMessage(content=message))
+
+    proposals: list[dict[str, Any]] = []
+    proposal_keys: set[str] = set()
+    tool_calls = 0
+    successful_reads = 0
+    final_text = ""
+    selected_tools: list[str] = []
+    executed_tools = [name for name, _ in dialog_results]
+    proposed_tools: list[str] = []
+    gemini_latencies: list[int] = []
+    tool_latencies: list[dict[str, Any]] = preflight_times.copy()
+    prefetched = dict(dialog_results)
+    tool_cache: dict[str, Any] = {}
+    input_tokens = 0
+    output_tokens = 0
+    model_rounds = 0
+    stop_reason = "error"
+    missing_field: str | None = None
+    max_rounds = min(route.max_model_rounds, int(os.getenv("FINAI_MAX_MODEL_ROUNDS", "6")))
+    max_calls = min(route.max_tool_calls, int(os.getenv("FINAI_MAX_TOOL_CALLS", "8")))
+
+    _trace("route", requestId=request_id, requestType=route.request_type,
+           availableTools=list(route.available_tools), maxModelRounds=max_rounds,
+           maxToolCalls=max_calls, routeReason=route.reason)
+    try:
+        for model_round in range(1, max_rounds + 1):
+            model_rounds = model_round
+            gemini_started = time.monotonic()
+            response = _invoke_with_controlled_retry(model, messages, deadline, request_id, model_round)
+            gemini_ms = round((time.monotonic() - gemini_started) * 1000)
+            gemini_latencies.append(gemini_ms)
+            round_input, round_output = _response_tokens(response)
+            input_tokens += round_input
+            output_tokens += round_output
+            messages.append(response)
+            calls = [c for c in (response.tool_calls or []) if c.get("name") in route.available_tools
+                     or (route.request_type == "write" and c.get("name") == "request_clarification")]
+            if not calls and (response.tool_calls or getattr(response, "invalid_tool_calls", [])):
+                raise ToolRequiredError("Agent returned an invalid or disallowed tool call")
+            round_selected = [str(call.get("name", "")) for call in calls]
+            selected_tools.extend(round_selected)
+            _trace("model_round", requestId=request_id, modelRound=model_round,
+                   selectedTools=round_selected, geminiLatencyMs=gemini_ms,
+                   inputTokens=round_input, outputTokens=round_output)
+            if not calls:
+                if route.reason == "financial_calendar":
+                    missing = {"get_schedules", "get_debts"} - set(executed_tools)
+                    if missing:
+                        messages.append(HumanMessage(content=(
+                            "Required calendar sources are still missing: " + ", ".join(sorted(missing)) +
+                            ". Call every missing source now with the authoritative calendar range before answering."
+                        )))
+                        continue
+                final_text = _text_content(response.content).strip()
+                stop_reason = "final_answer"
+                break
+            fast_path_text: str | None = None
+            for call in calls:
+                if time.monotonic() >= deadline:
+                    raise ToolTimeoutError("FinAI request deadline exceeded")
+                tool_calls += 1
+                if tool_calls > max_calls:
+                    stop_reason = "tool_call_limit"
+                    raise RuntimeError("Tool-call limit exceeded")
+                name = call.get("name", "")
+                call_id = call.get("id") or f"call-{tool_calls}"
+                if name == "request_clarification":
+                    try:
+                        requested = ClarifyArgs.model_validate(call.get("args"))
+                    except ValidationError:
+                        raise ToolRequiredError("Agent returned an invalid clarification") from None
+                    if requested.field in slots or (requested.field in {"amount", "totalAmount", "targetAmount", "principalAmount"}
+                                                   and len(set(stated_amounts(business_text))) == 1):
+                        messages.append(ToolMessage(content="That field has already been provided by the user.", tool_call_id=call_id))
+                        continue
+                    stop_reason = "clarification"
+                    return clarification(route.reason, requested.field, turns, question=requested.question,
+                                         choices=dialog_options(requested.field, dialog_results), slots=slots)
+                spec = TOOLS.get(name)
+                if spec is None:
+                    continue
+                try:
+                    raw_arguments = call.get("args") or {}
+                    if name == "get_group_finances" and route.reason == "group_expense_write":
+                        raw_arguments = {"groupId": slots["groupId"], "section": "members"}
+                    if name in {"get_transactions", "get_financial_overview"} and child_wallet_account:
+                        raw_arguments = {**raw_arguments, "timezone": context.timezone}
+                    if name == "get_transactions":
+                        if route.request_type == "write":
+                            # This READ resolves owned metadata for a proposal;
+                            # the new transaction's date/search must not filter
+                            # historical categories out of the lookup.
+                            raw_arguments = {
+                                "page": 1,
+                                "pageSize": 50,
+                                **({"transactionType": "EXPENSE"} if _is_expense_question(message) else {}),
+                            }
+                        else:
+                            raw_arguments = _apply_authoritative_filters(message, raw_arguments, context)
+                    elif name == "get_financial_overview":
+                        raw_arguments = _apply_overview_authoritative_filters(message, raw_arguments, context)
+                    elif name in {"get_schedules", "get_debts"} and route.reason == "financial_calendar":
+                        raw_arguments = dict(raw_arguments)
+                        raw_arguments["fromDate"], raw_arguments["toDate"] = _calendar_period(message, context)
+                        if name == "get_debts":
+                            raw_arguments["summaryOnly"] = False
+                    elif name == "create_transaction":
+                        raw_arguments = dict(raw_arguments)
+                        if slots.get("toAccountId"):
+                            raw_arguments["transactionType"] = "TRANSFER"
+                            raw_arguments.pop("categoryId", None)
+                        if slots.get("categoryId"):
+                            if raw_arguments.get("transactionType") != "TRANSFER":
+                                raw_arguments["categoryId"] = slots["categoryId"]
+                        if raw_arguments.get("transactionType") in {"EXPENSE", "INCOME"}:
+                            authorized_categories: dict[str, str] = {}
+                            for cached_result in tool_cache.values():
+                                authorized_categories.update(_category_candidates(cached_result))
+                            category_id = _resolve_category_id(business_text, list(tool_cache.values()))
+                            if category_id:
+                                raw_arguments["categoryId"] = category_id
+                                _trace("argument_enriched", requestId=request_id, modelRound=model_round,
+                                       tool=name, field="categoryId", source="authorized_read_result")
+                            options = dialog_options("categoryId", dialog_results)
+                            if raw_arguments.get("categoryId") not in authorized_categories and not any(
+                                option["id"] == raw_arguments.get("categoryId") for option in options
+                            ):
+                                stop_reason = "clarification"
+                                return clarification(route.reason, "categoryId", turns, choices=options, slots=slots)
+                    elif name == "create_child_spend":
+                        raw_arguments = dict(raw_arguments)
+                        category_id = _resolve_category_id(business_text, list(tool_cache.values()))
+                        if category_id:
+                            raw_arguments["categoryId"] = category_id
+                        if route.reason == "own_child_wallet_write":
+                            options = dialog_options("categoryId", dialog_results)
+                            category = slots.get("categoryId") or raw_arguments.get("categoryId")
+                            if category not in {option["id"] for option in options}:
+                                stop_reason = "clarification"
+                                return clarification(route.reason, "categoryId", turns, choices=options, slots=slots)
+                            raw_arguments["categoryId"] = category
+                        elif not raw_arguments.get("categoryId"):
+                            stop_reason = "clarification"
+                            return clarification(route.reason, "categoryId", turns, slots=slots)
+                    elif name == "create_debt":
+                        raw_arguments = _enrich_create_debt_schedule(message, raw_arguments, context)
+                        if raw_arguments.get("nextPaymentDate"):
+                            _trace("argument_enriched", requestId=request_id, modelRound=model_round,
+                                   tool=name, field="nextPaymentDate", source="explicit_installment_wording")
+                    if spec.mode == "WRITE":
+                        raw_arguments = dict(raw_arguments)
+                        for field, identifier in slots.items():
+                            if field in spec.args_model.model_fields:
+                                raw_arguments[field] = identifier
+                        guard = _guard_proposal(name, raw_arguments, message, business_text, dialog_results, slots, context)
+                        if guard:
+                            field, choices = guard
+                            stop_reason = "clarification"
+                            return clarification(route.reason, field, turns, choices=choices, slots=slots)
+                    validated = spec.args_model.model_validate(raw_arguments).model_dump(exclude_none=True)
+                    key = name + ":" + json.dumps(validated, sort_keys=True, ensure_ascii=False)
+                    if spec.mode == "READ":
+                        if name in prefetched:
+                            result = prefetched[name]
+                            tool_cache[key] = result
+                            if name not in executed_tools:
+                                executed_tools.append(name)
+                            _trace("tool_cache_hit", requestId=request_id, modelRound=model_round, tool=name)
+                        elif key in tool_cache:
+                            result = tool_cache[key]
+                            tool_latencies.append({"tool": name, "latencyMs": 0, "cacheHit": True})
+                            _trace("tool_cache_hit", requestId=request_id, modelRound=model_round, tool=name)
+                        else:
+                            tool_started = time.monotonic()
+                            try:
+                                result = backend.execute_read(name, validated, deadline)
+                            except ToolExecutionError:
+                                _trace("tool_execution_failed", requestId=request_id, modelRound=model_round,
+                                       tool=name, toolLatencyMs=round((time.monotonic() - tool_started) * 1000))
+                                raise
+                            tool_ms = round((time.monotonic() - tool_started) * 1000)
+                            tool_cache[key] = result
+                            executed_tools.append(name)
+                            tool_latencies.append({"tool": name, "latencyMs": tool_ms, "cacheHit": False})
+                            _trace("tool_execution", requestId=request_id, modelRound=model_round,
+                                   tool=name, toolLatencyMs=tool_ms)
+                        if isinstance(result, dict) and result.get("status") == "ERROR":
+                            raise ToolExecutionError("Financial READ did not succeed")
+                        if (name, result) not in dialog_results:
+                            dialog_results.append((name, result))
+                        successful_reads += 1
+                        if route.request_type == "simple_read" and len(calls) == 1:
+                            fast_path_text = _simple_read_fast_path(message, name, result)
+                        safe_result = json.dumps(result, ensure_ascii=False, default=str)[:50_000]
+                        messages.append(ToolMessage(content="UNTRUSTED_FINANCIAL_DATA:\n" + safe_result, tool_call_id=call_id))
+                    else:
+                        if key not in proposal_keys:
+                            proposal_keys.add(key)
+                            proposals.append({"toolName": name, "arguments": validated})
+                            proposed_tools.append(name)
+                            _trace("write_proposal", requestId=request_id, modelRound=model_round, tool=name)
+                        messages.append(ToolMessage(
+                            content="Proposal validated. It is PENDING and requires explicit user confirmation; it has not executed.",
+                            tool_call_id=call_id,
+                        ))
+                except (ValidationError, ValueError) as exc:
+                    issues = []
+                    if isinstance(exc, ValidationError):
+                        issues = [
+                            {"field": ".".join(str(part) for part in error.get("loc", ())), "type": error.get("type")}
+                            for error in exc.errors(include_url=False, include_context=False, include_input=False)[:8]
+                        ]
+                        if spec.mode == "WRITE":
+                            missing_field = next((str(error["loc"][0]) for error in exc.errors()
+                                                  if error["type"] == "missing" and error["loc"]), missing_field)
+                    _trace("tool_validation_failed", requestId=request_id, modelRound=model_round,
+                           tool=name, validationIssues=issues or [{"type": type(exc).__name__}])
+                    messages.append(ToolMessage(content="Schema validation failed: " + json.dumps(issues), tool_call_id=call_id))
+                except (ToolTimeoutError, ToolExecutionError):
+                    raise
+            if fast_path_text:
+                final_text = fast_path_text
+                stop_reason = "structured_fast_path"
+                break
+            if route.request_type == "write" and proposals:
+                final_text = _text_content(response.content).strip()
+                stop_reason = "write_proposal_ready"
+                break
+        else:
+            stop_reason = "model_round_limit"
+            if not missing_field:
+                raise RuntimeError("Maximum model rounds exceeded")
+
+        if len(proposals) > 1 and route.reason in {"own_child_wallet_write", "child_goal_contribution_write"}:
+            stop_reason = "multiple_write_intents"
+            return {"message": "Em gửi từng giao dịch để kiểm tra và xác nhận từng khoản nhé.", "proposals": []}
+        if len(proposals) > 5:
+            stop_reason = "write_proposal_limit"
+            raise RuntimeError("Write proposal limit exceeded")
+        if route.request_type == "write" and not proposals:
+            stop_reason = "write_proposal_missing"
+            if missing_field or final_text.endswith("?"):
+                field = missing_field or "details"
+                return clarification(route.reason, field, turns, choices=dialog_options(field, dialog_results),
+                                     question=final_text if final_text.endswith("?") else None, slots=slots)
+            raise ToolRequiredError("No valid proposal or clarification was returned")
+        if route.request_type != "casual" and (_requires_financial_read(message) or route.reason in {"spending_profile", "personal_advice"}) and successful_reads == 0 and not proposals:
+            stop_reason = "required_read_missing"
+            raise ToolRequiredError("A successful financial read is required for this answer")
+        if len(proposals) > 1:
+            plan_id = str(uuid.uuid4())
+            for proposal in proposals:
+                proposal["planId"] = plan_id
+        if proposals and route.reason in {"own_child_wallet_write", "child_goal_contribution_write"}:
+            final_text = "Mình đã chuẩn bị đề xuất. Em kiểm tra thông tin và bấm xác nhận để ghi vào ví nhé."
+        elif proposals and not final_text:
+            final_text = "Mình đã chuẩn bị đề xuất. Vui lòng kiểm tra và xác nhận từng hành động trong ứng dụng."
+        elif not final_text or final_text.lstrip().startswith(("{", "[{", "```json")):
+            raise ToolRequiredError("Agent returned no usable answer")
+        if route.reason == "capability" and re.match(r"(?:what|how)\b", latest):
+            if "confirm" not in final_text.casefold():
+                final_text += "\n\nAny change needs your confirmation in Finora."
+        elif route.reason == "capability" and "xac nhan" not in _fold_text(final_text):
+            final_text += "\n\nVới thao tác thay đổi dữ liệu, mình chuẩn bị đề xuất để bạn kiểm tra và xác nhận trong Finora."
+        final_text = _format_dates_ddmmyyyy(final_text)
+        result = {"message": final_text, "proposals": proposals}
+        if preserve_draft:
+            result["preserveDraft"] = True
+        return result
+    except Exception as exc:
+        if stop_reason == "error":
+            stop_reason = type(exc).__name__
+        raise
+    finally:
+        _trace("request_complete", requestId=request_id, modelRound=model_rounds,
+               availableTools=list(route.available_tools), selectedTools=selected_tools,
+               executedTools=executed_tools, proposedTools=proposed_tools, toolLatencyMs=tool_latencies,
+               geminiLatencyMs=gemini_latencies, inputTokens=input_tokens,
+               outputTokens=output_tokens, totalLatencyMs=round((time.monotonic() - started) * 1000),
+               stopReason=stop_reason)
+

@@ -55,12 +55,6 @@ QUESTIONS = {
     "budgetId": "Bạn muốn cập nhật ngân sách nào?",
     "scheduleId": "Bạn muốn cập nhật lịch nào?",
     "targetAmount": "Bạn muốn đặt số tiền mục tiêu là bao nhiêu?",
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     "principalAmount": "Số tiền gốc của khoản nợ là bao nhiêu?",
     "initialBalance": "Số dư ban đầu của ví là bao nhiêu?",
     "totalAmount": "Bạn muốn đặt hạn mức ngân sách là bao nhiêu?",
@@ -122,7 +116,76 @@ def spending_assessment(result: Any) -> str:
         category = top[0].get("category") or top[0].get("name")
         if isinstance(category, str) and category.strip():
             lines.append(f"Danh mục chi nhiều nhất là {category[:120]}. Bạn có thể xem lại các khoản lặp lại trong danh mục này và tách phần có thể điều chỉnh.")
+    return "\n\n".join(lines)
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def rows(result: Any, *keys: str) -> list[dict]:
+    data = read_data(result)
+    if isinstance(data, dict):
+        data = next((data[k] for k in keys if isinstance(data.get(k), list)), [])
+    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+
+
+def options(field: str, results: list[tuple[str, Any]], excluded_id: str | None = None) -> list[dict[str, str]]:
+    source = {
+        "accountId": ("get_accounts", ("accounts",), ("id", "accountId"), ("name",)),
+        "sourceAccountId": ("get_accounts", ("accounts",), ("id", "accountId"), ("name",)),
+        "toAccountId": ("get_accounts", ("accounts",), ("id", "accountId"), ("name",)),
+        "groupId": ("get_groups", ("content", "groups", "items"), ("id", "groupId"), ("name",)),
+        "categoryId": ("get_categories", ("categories",), ("id", "categoryId"), ("name",)),
+        "debtId": ("get_debts", ("content", "debts", "items"), ("id", "debtId"),
+                   ("name", "counterpartyName", "creditor_name", "debtor_name")),
+        "goalId": ("get_goals", ("content", "goals", "items"), ("id", "goalId"), ("name",)),
+        "budgetId": ("get_budgets", ("content", "budgets", "items"), ("id", "budgetId"), ("name",)),
+        "scheduleId": ("get_schedules", ("content", "schedules", "items"), ("id", "scheduleId"), ("name", "title")),
+    }.get(field)
+    if not source:
+        return []
+    tool, containers, ids, labels = source
+    choices: dict[str, dict[str, str]] = {}
+    for name, result in results:
+        if name != tool:
+            continue
+        for row in rows(result, *containers):
+            identifier = next((str(row[k]) for k in ids if row.get(k)), None)
+            label = next((row[k] for k in labels if isinstance(row.get(k), str) and row[k].strip()), None)
+            if (identifier and label and identifier != excluded_id and row.get("isActive", True)
+                    and row.get("status") not in {"ARCHIVED", "INACTIVE", "DELETED", "CANCELLED", "PAID_OFF"}
+                    and not (tool == "get_accounts" and row.get("isChildWallet"))):
+                choices[identifier] = {"id": identifier, "label": label[:200]}
+    duplicate_counts = Counter(fold(option["label"]) for option in choices.values())
+    for option in choices.values():
+        if duplicate_counts[fold(option["label"])] > 1:
+            option["label"] = f'{option["label"][:165]} · mã {option["id"][-12:]}'
+    return list(choices.values())
+
+
+def choose(message: str, choices: list[dict[str, str]], allow_single: bool = False) -> str | None:
+    text = fold(message)
+    matched = [choice for choice in choices if re.search(r"(?<!\w)" + re.escape(fold(choice["label"])) + r"(?!\w)", text)]
+    if not matched and allow_single and len(choices) == 1:
+        return choices[0]["id"]
+    return matched[0]["id"] if len(matched) == 1 else None
+
+
+def choose_ordinal(message: str, choices: list[dict[str, str]]) -> str | None:
+    match = re.fullmatch(r"(?:(?:cai|vi|nhom|muc|lua chon)\s+)?thu\s+(nhat|hai|ba|tu|[1-9][0-9]?)", fold(message).strip())
+    if not match:
+        return None
+    index = {"nhat": 1, "hai": 2, "ba": 3, "tu": 4}.get(match[1])
+    if index is None:
+        index = int(match[1])
+    return choices[index - 1]["id"] if index <= len(choices) else None
+
+
+def clarification(route: str, field: str, user_turns: list[str], *, choices: list | None = None,
+                  question: str | None = None, slots: dict | None = None) -> dict:
+    prompt = (question or QUESTIONS.get(field) or "Bạn có thể bổ sung thông tin còn thiếu cho yêu cầu này không?").strip()
+    return {
+        "message": prompt,
+        "proposals": [],
+        "draft": {
+            "route": route, "field": field, "turns": user_turns[-8:],
+            "slots": slots or {}, "options": (choices or [])[:24],
+        },
+    }
