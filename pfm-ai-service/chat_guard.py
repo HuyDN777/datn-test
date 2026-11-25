@@ -17,12 +17,6 @@ _FINANCE_TERMS = (
     "dau tu", "bao hiem", "lai suat", "ty gia", "quy khan cap", "thue",
     "vi cua con", "vi cua be", "vi cua em", "xin tien", "tieu vat", "nap vi", "con tieu", "be tieu",
     "financial", "finance", "money", "account", "balance", "expense",
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     "spending", "budget", "transaction", "income", "salary", "saving",
     "debt", "loan", "credit card", "investment", "insurance", "interest",
     "exchange rate", "currency", "tax", "stock", "fund",
@@ -44,7 +38,29 @@ def _normalise(text: str) -> str:
 
 
 def is_in_scope_question(question: str) -> bool:
+    """Return whether a user message belongs to personal-finance assistance."""
+    normalized = _normalise(question)
+    if not normalized:
+        return False
+    if any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", normalized) for term in _FINANCE_TERMS):
+        return True
+    # Follow-up questions often refer only to an amount returned by the assistant,
+    # e.g. "Ủa 440000 là cái nào?".  Treat a money-sized number as financial
+    # context even when the user does not repeat words such as "giao dịch".
+    if _MONEY_REFERENCE.search(normalized):
+        return True
+    return len(normalized.split()) <= 4 and any(
+        normalized == message or normalized.startswith(f"{message} ")
+        for message in _SOCIAL_MESSAGES
+    )
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def is_financial_follow_up(question: str, conversation_history: list[tuple[str, str]]) -> bool:
+    """Allow a short reference to the previous financial answer in the same session."""
+    normalized = _normalise(question)
+    if not normalized or len(normalized.split()) > 14:
+        return False
+    if any(term in normalized for term in _CLEARLY_OFF_TOPIC_TERMS):
+        return False
+    return any(role == "assistant" and is_in_scope_question(message)
+               for role, message in conversation_history[-4:])
