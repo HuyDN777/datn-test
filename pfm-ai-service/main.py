@@ -368,12 +368,6 @@ Mình có thể giúp bạn kiểm tra số dư ví, phân tích thói quen chi 
                 const res = await fetch('/api/forecast/balance?user_id=test_user_01&days=30');
                 const data = await res.json();
                 if (data.status !== 'success') {
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
                     chartStatus.textContent = data.message || 'Lỗi khi dự báo';
                     return;
                 }
@@ -769,7 +763,472 @@ def read_root():
         }
     )
 
+import uuid
+from datetime import datetime
+from database import SessionLocal, AIChatSession, AIChatMessage, User
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+class ChatRequest(BaseModel):
+    question: str
+    user_id: Optional[str] = "test_user_01"
+    session_id: Optional[str] = None
+
+class ChatResponse(BaseModel):
+    answer: str
+    status: str
+    session_id: Optional[str] = None
+
+
+class ActionHistoryItem(BaseModel):
+    role: str
+    content: str
+
+
+class ActionChatRequest(BaseModel):
+    conversationId: str
+    message: str
+    contextToken: str
+    temporalContext: dict[str, str]
+    history: list[ActionHistoryItem] = []
+    draft: dict[str, Any] | None = None
+    selectedOption: str | None = None
+    childWalletAccount: bool = False
+
+
+class ActionProposal(BaseModel):
+    toolName: str
+    arguments: dict[str, Any]
+    planId: Optional[str] = None
+
+
+class ActionChatResponse(BaseModel):
+    message: str
+    proposals: list[ActionProposal] = []
+    draft: dict[str, Any] | None = None
+    preserveDraft: bool = False
+
+
+finai_chat_slots = BoundedSemaphore(max(1, int(os.getenv("FINAI_MAX_CONCURRENT_CHATS", "6"))))
+
+
+def finish_action_chat(task: asyncio.Task, slots: BoundedSemaphore) -> None:
+    slots.release()
+    if not task.cancelled():
+        task.exception()
+
+
+@app.post("/api/v1/agent/chat", response_model=ActionChatResponse)
+async def action_agent_chat(request: ActionChatRequest, raw_request: Request,
+                            x_finai_service_secret: str = Header(default="")):
+    """Trusted Spring entry point. The opaque context token is never sent to Gemini."""
+    import hmac
+    expected_secret = os.getenv("FINAI_SERVICE_SECRET", "")
+    if len(expected_secret) < 32 or not hmac.compare_digest(x_finai_service_secret, expected_secret):
+        return JSONResponse(status_code=401, content={
+            "errorCode": "AUTHENTICATION_ERROR",
+            "message": "Internal service authentication failed",
+            "requestId": raw_request.state.request_id,
+        })
+    budget = float(os.getenv("FINAI_REQUEST_BUDGET_SECONDS", "60"))
+    arguments = {
+        "message": request.message,
+        "context_token": request.contextToken,
+        "temporal_context": request.temporalContext,
+        "history": [item.model_dump() for item in request.history],
+        "request_id": raw_request.state.request_id,
+        "deadline": time.monotonic() + budget,
+        "draft": request.draft,
+        "selected_option": request.selectedOption,
+        "child_wallet_account": request.childWalletAccount,
+    }
+    slots = finai_chat_slots
+    if not slots.acquire(blocking=False):
+        return JSONResponse(status_code=429, content={
+            "errorCode": "AI_RATE_LIMITED",
+            "message": "FinAI is busy. Please try again shortly.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+            "retryAfterSeconds": 5,
+        }, headers={"Retry-After": "5"})
+
+    try:
+        task = asyncio.create_task(asyncio.to_thread(run_action_chat, **arguments))
+    except BaseException:
+        slots.release()
+        raise
+    # A timed-out HTTP request does not stop its worker thread.
+    task.add_done_callback(lambda completed: finish_action_chat(completed, slots))
+    try:
+        result = await asyncio.wait_for(asyncio.shield(task), timeout=budget)
+        return ActionChatResponse(**result)
+    except GeminiRateLimitError as exc:
+        retry_after = max(1, math.ceil(exc.retry_after_seconds or 2))
+        return JSONResponse(status_code=429, content={
+            "errorCode": "AI_RATE_LIMITED",
+            "message": "Nhà cung cấp AI đang giới hạn tần suất. Vui lòng thử lại sau ít phút.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+            "retryAfterSeconds": retry_after,
+        }, headers={"Retry-After": str(retry_after)})
+    except GeminiQuotaError:
+        return JSONResponse(status_code=429, content={
+            "errorCode": "AI_QUOTA_EXCEEDED",
+            "message": "Hạn mức AI hiện đã hết. Vui lòng thử lại sau khi hạn mức được khôi phục.",
+            "requestId": raw_request.state.request_id,
+            "retryable": False,
+        })
+    except GeminiNetworkError:
+        return JSONResponse(status_code=503, content={
+            "errorCode": "AI_PROVIDER_UNAVAILABLE",
+            "message": "Nhà cung cấp AI đang tạm gián đoạn. Vui lòng thử lại sau.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+        })
+    except (asyncio.TimeoutError, GeminiTimeoutError, ToolTimeoutError):
+        return JSONResponse(status_code=504, content={
+            "errorCode": "AI_TIMEOUT",
+            "message": "FinAI chưa xử lý kịp yêu cầu. Vui lòng thử lại.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+        })
+    except (ToolExecutionError, ToolRequiredError):
+        return JSONResponse(status_code=502, content={
+            "errorCode": "AI_INTERNAL_ERROR",
+            "message": "FinAI chưa thể truy xuất dữ liệu tài chính lúc này.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+        }, headers={"X-Finora-Ai-Error": "AI_TOOL_ERROR"})
+    except Exception:
+        return JSONResponse(status_code=502, content={
+            "errorCode": "AI_INTERNAL_ERROR",
+            "message": "FinAI đang tạm gián đoạn. Vui lòng thử lại sau.",
+            "requestId": raw_request.state.request_id,
+            "retryable": True,
+        })
+
+@app.get("/api/chat/sessions")
+def get_user_chat_sessions(user_id: str = "test_user_01"):
+    """Lấy danh sách các cuộc trò chuyện của user từ database"""
+    user_id = resolve_user_id(user_id)
+    db = SessionLocal()
+    try:
+        sessions = db.query(AIChatSession).filter(AIChatSession.user_id == user_id).order_by(AIChatSession.updated_at.desc()).all()
+        return [
+            {
+                "id": str(s.id),
+                "title": s.title,
+                "created_at": s.created_at.isoformat() if s.created_at else None,
+                "updated_at": s.updated_at.isoformat() if s.updated_at else None
+            }
+            for s in sessions
+        ]
+    finally:
+        db.close()
+
+@app.get("/api/chat/sessions/{session_id}/messages")
+def get_session_messages(session_id: str):
+    """Lấy toàn bộ tin nhắn trong một cuộc trò chuyện từ database"""
+    db = SessionLocal()
+    try:
+        messages = db.query(AIChatMessage).filter(AIChatMessage.session_id == session_id).order_by(AIChatMessage.created_at.asc()).all()
+        return [
+            {
+                "id": str(m.id),
+                "author": m.author,
+                "text": m.text,
+                "kind": m.kind,
+                "created_at": m.created_at.isoformat() if m.created_at else None
+            }
+            for m in messages
+        ]
+    finally:
+        db.close()
+
+@app.delete("/api/chat/sessions/{session_id}")
+def delete_chat_session(session_id: str):
+    """Xóa một cuộc trò chuyện"""
+    db = SessionLocal()
+    try:
+        sess = db.query(AIChatSession).filter(AIChatSession.id == session_id).first()
+        if sess:
+            db.delete(sess)
+            db.commit()
+            return {"status": "success", "message": "Đã xóa cuộc trò chuyện"}
+        return {"status": "error", "message": "Không tìm thấy session"}
+    finally:
+        db.close()
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_with_ai(request: ChatRequest):
+    """
+    Endpoint Chatbot AI: Nhận câu hỏi, gọi tools truy vấn dữ liệu chi tiêu / ngân sách / số dư,
+    và LƯU TRỰC TIẾP LỊCH SỬ VÀO DATABASE POSTGRESQL.
+    """
+    user_id = resolve_user_id(request.user_id)
+    session_id = request.session_id
+
+    db = SessionLocal()
+    try:
+        # 1. Tìm hoặc tạo mới Chat Session trong DB
+        session_obj = None
+        if session_id:
+            session_obj = db.query(AIChatSession).filter(AIChatSession.id == session_id).first()
+        
+        if not session_obj:
+            new_title = request.question[:50] + ("..." if len(request.question) > 50 else "")
+            session_obj = AIChatSession(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                title=new_title,
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow()
+            )
+            db.add(session_obj)
+            db.commit()
+            db.refresh(session_obj)
+        
+        session_id = str(session_obj.id)
+
+        # 2. Lưu tin nhắn của User vào DB
+        user_msg = AIChatMessage(
+            id=str(uuid.uuid4()),
+            session_id=session_id,
+            author="user",
+            text=request.question,
+            kind="normal",
+            created_at=datetime.utcnow()
+        )
+        db.add(user_msg)
+        session_obj.updated_at = datetime.utcnow()
+        db.commit()
+
+        # 3. Chạy AI suy luận & gọi tools
+        history_messages = db.query(AIChatMessage).filter(
+            AIChatMessage.session_id == session_id,
+            AIChatMessage.id != user_msg.id
+        ).order_by(AIChatMessage.created_at.desc()).limit(12).all()
+        conversation_history = [
+            ("assistant" if message.author == "assistant" else "user", message.text)
+            for message in reversed(history_messages)
+        ]
+        db.rollback()  # Release the history read connection before waiting for tools and Gemini.
+        answer = run_chat(
+            question=request.question,
+            user_id=user_id,
+            conversation_history=conversation_history,
+        )
+
+        # 4. Lưu câu trả lời của AI vào DB
+        ai_msg = AIChatMessage(
+            id=str(uuid.uuid4()),
+            session_id=session_id,
+            author="assistant",
+            text=answer,
+            kind="analysis",
+            created_at=datetime.utcnow()
+        )
+        db.add(ai_msg)
+        db.commit()
+
+        return ChatResponse(
+            answer=answer,
+            status="success",
+            session_id=session_id
+        )
+    finally:
+        db.close()
+# --- CÁC ENDPOINT AI 3 (DỰ BÁO TÀI CHÍNH) ---
+from forecaster import (
+    forecast_balance,
+    forecast_spending,
+    forecast_category_spending,
+    forecast_goal_completion
+)
+
+@app.get("/api/forecast/balance")
+def api_forecast_balance(user_id: str = "test_user_01", days: int = 30):
+    """
+    API Dự báo số dư tài khoản bằng mô hình chuỗi thời gian Facebook Prophet.
+    Trả về dữ liệu lịch sử và các điểm dự báo tương lai để Frontend vẽ Line Chart.
+    """
+    user_id = resolve_user_id(user_id)
+    return forecast_balance(user_id=user_id, horizon_days=days)
+
+@app.get("/api/forecast/spending")
+def api_forecast_spending(user_id: str = "test_user_01", days: int = 30):
+    """
+    API Dự báo mức chi tiêu trung bình mỗi ngày trong N ngày tới.
+    """
+    user_id = resolve_user_id(user_id)
+    return forecast_spending(user_id=user_id, horizon_days=days)
+
+@app.get("/api/forecast/category")
+def api_forecast_category(user_id: str = "test_user_01", category: Optional[str] = None):
+    """
+    API Dự báo tổng chi tiêu cho một danh mục đến cuối tháng và đối chiếu ngân sách.
+    """
+    user_id = resolve_user_id(user_id)
+    return forecast_category_spending(user_id=user_id, category_name=category)
+
+@app.get("/api/forecast/categories")
+def api_top_category_forecasts(user_id: str = "test_user_01", limit: int = 3):
+    """Return forecasts for the user's top spending categories this month."""
+    from sqlalchemy import func
+    from datetime import date, datetime
+    from database import Transaction, Category
+
+    user_id = resolve_user_id(user_id)
+    today = date.today()
+    month_start = datetime(today.year, today.month, 1)
+    db = SessionLocal()
+    try:
+        category_ids = [row[0] for row in (
+            db.query(Transaction.category_id)
+            .filter(Transaction.user_id == user_id, Transaction.type == "EXPENSE",
+                    Transaction.deleted_at.is_(None),
+                    Transaction.occurred_at >= month_start)
+            .group_by(Transaction.category_id)
+            .order_by(func.sum(Transaction.amount).desc())
+            .limit(max(1, min(limit, 6)))
+            .all()
+        )]
+        categories = db.query(Category).filter(Category.id.in_(category_ids)).all() if category_ids else []
+        names_by_id = {category.id: category.name for category in categories}
+        forecasts = [
+            forecast_category_spending(user_id=user_id, category_id=category_id)
+            for category_id in category_ids if category_id in names_by_id
+        ]
+        forecasts = [forecast for forecast in forecasts if forecast.get("current_spent", 0) > 0]
+        return {"status": "success", "forecasts": forecasts}
+    finally:
+        db.close()
+
+@app.get("/api/forecast/goals")
+def api_forecast_goals(user_id: str = "test_user_01", goal_name: Optional[str] = None):
+    """
+    API Ước lượng thời gian và dự đoán khi nào đạt mục tiêu tài chính.
+    """
+    user_id = resolve_user_id(user_id)
+    return forecast_goal_completion(user_id=user_id, goal_name=goal_name)
+
+# --- CÁC ENDPOINT AI 4 (PHÁT HIỆN BẤT THƯỜNG - ISOLATION FOREST) ---
+from anomaly_detector import detector
+
+class AnomalyCheckRequest(BaseModel):
+    amount: float = Field(gt=0)
+    category_id: Optional[str] = "cat_food"
+    hour: Optional[int] = Field(default=12, ge=0, le=23)
+    user_id: Optional[str] = None
+
+@app.get("/api/anomalies")
+def api_get_anomalies(user_id: str = "test_user_01"):
+    """
+    API Quét toàn bộ lịch sử giao dịch và trả về các giao dịch bị đánh dấu bất thường.
+    """
+    user_id = resolve_user_id(user_id)
+    return detector.scan_historical_anomalies(user_id=user_id)
+
+@app.post("/api/anomalies/check")
+def api_check_anomaly(req: AnomalyCheckRequest):
+    """
+    API Kiểm tra một giao dịch mới xem có dấu hiệu bất thường không (Isolation Forest).
+    """
+    from datetime import datetime
+    dummy_dt = datetime.now().replace(hour=req.hour if req.hour is not None else 12)
+    return detector.inspect_transaction(
+        amount=req.amount,
+        category_id=req.category_id,
+        occurred_at=dummy_dt,
+        user_id=req.user_id,
+    )
+
+# --- CÁC ENDPOINT AI 2 (PHÂN TÍCH HÀNH VI CHI TIÊU - BEHAVIOR PROFILING) ---
+from behavior_profiler import profiler
+
+@app.get("/api/behavior/profile")
+def api_get_behavior_profile(user_id: str = "test_user_01"):
+    """
+    API Phân tích hồ sơ hành vi chi tiêu (AI 2):
+    - Đánh giá tỷ lệ tiết kiệm & phân bổ quy tắc 50/30/20.
+    - Phát hiện thói quen: chi tiêu nhiều vào ăn uống, dồn tiền cuối tháng, chi tiêu đêm.
+    - Phân cụm hình mẫu tài chính (Persona Archetype) kèm thang điểm Radar Chart (0 - 100).
+    """
+    user_id = resolve_user_id(user_id)
+    return profiler.analyze_user(user_id=user_id)
+
+# --- CÁC ENDPOINT AI 5 (GỢI Ý VÀ TƯ VẤN TÀI CHÍNH CÁ NHÂN HÓA) ---
+from recommender import recommender
+
+@app.get("/api/recommendations")
+def api_get_recommendations(user_id: str = "test_user_01"):
+    """
+    API Gợi ý và tư vấn tài chính cá nhân hóa (AI 5):
+    - Đề xuất cắt giảm chi tiêu ăn uống khoảng 15%.
+    - Tăng mức tiết kiệm hàng tháng theo chuẩn 50/30/20.
+    - Xây dựng quỹ dự phòng khẩn cấp trước khi đầu tư.
+    - Điều chỉnh ngân sách phù hợp thu nhập.
+    - Chấm điểm sức khỏe tài chính tổng hợp.
+    """
+    user_id = resolve_user_id(user_id)
+    return recommender.generate_recommendations(user_id=user_id)
+
+
+
+
+
+
+@app.get("/api/ai/admin/stats")
+def get_ai_admin_stats():
+    """Return stored chat counts and an unprobed algorithm inventory."""
+    db = SessionLocal()
+    try:
+        if db.bind.dialect.name == "postgresql":
+            from sqlalchemy import text
+
+            total_sessions, total_messages = db.execute(text("""
+                SELECT
+                    (SELECT count(*) FROM core.ai_chat_sessions s
+                      JOIN core.users u ON u.id = s.user_id WHERE u.deleted_at IS NULL),
+                    (SELECT count(*) FROM core.ai_chat_messages m
+                      JOIN core.ai_chat_sessions s ON s.id = m.session_id
+                      JOIN core.users u ON u.id = s.user_id WHERE u.deleted_at IS NULL)
+            """)).one()
+        else:
+            total_sessions = db.query(AIChatSession).count()
+            total_messages = db.query(AIChatMessage).count()
+        return {
+            "status": "RESPONDING",
+            "totalSessions": total_sessions,
+            "totalMessages": total_messages,
+            "algorithms": [
+                {
+                    "name": "FinAI Chatbot Copilot",
+                    "type": "LLM ReAct Agent + Function Calling",
+                    "engine": "LLM",
+                    "status": "NOT_CHECKED",
+                    "desc": "Tự động gọi công cụ truy vấn Database thời gian thực"
+                },
+                {
+                    "name": "Financial Forecaster",
+                    "type": "Time Series Forecasting",
+                    "engine": "Facebook Prophet",
+                    "status": "NOT_CHECKED",
+                    "desc": "Dự phóng dòng tiền & số dư tài khoản đến cuối tháng"
+                },
+                {
+                    "name": "Anomaly Detector",
+                    "type": "Unsupervised Machine Learning",
+                    "engine": "Isolation Forest (Scikit-Learn)",
+                    "status": "NOT_CHECKED",
+                    "desc": "Phát hiện giao dịch chi tiêu bất thường theo thời gian thực"
+                },
+                {
+                    "name": "Behavior Profiler & Persona",
+                    "type": "Statistical Rule Engine",
+                    "engine": "50/30/20 Rule + Radar Scoring",
+                    "status": "NOT_CHECKED",
+                    "desc": "Phân tích thói quen và chấm điểm phong cách tài chính"
+                }
+            ],
+        }
+    finally:
+        db.close()

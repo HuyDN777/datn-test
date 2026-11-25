@@ -132,12 +132,6 @@ class FinancialRecommender:
                     "badge_color": "#f59e0b",
                     "impact_monthly_vnd": monthly_savings_from_cut,
                     "summary": f"Tiết kiệm thêm {monthly_savings_from_cut:,.0f} VND/tháng bằng cách tối ưu hóa tiền ăn ngoài và cà phê.",
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
                     "explanation": f"Hiện tại khoản chi cho ăn uống đang chiếm {dining_pct}% tổng chi tiêu của bạn. Việc giảm nhẹ 15% chi phí này sẽ giữ lại được {annual_savings:,.0f} VND mỗi năm mà không làm giảm đáng kể chất lượng cuộc sống.",
                     "action_steps": [
                         "Chuẩn bị bữa trưa mang đi làm/đi học 2-3 buổi trong tuần thay vì ăn ngoài.",
@@ -282,7 +276,174 @@ def _dev_trace(tag, val=None):
                     "impact_monthly_vnd": round(monthly_expense * 0.1),
                     "summary": "Chi tiêu có xu hướng tăng đột biến vào 7 ngày cuối tháng.",
                     "explanation": "Dữ liệu cho thấy bạn thường có tâm lý thoải mái 'vung tay' vào giai đoạn cuối tháng khi thấy tài khoản vẫn còn tiền, làm giảm số dư tích lũy chuyển sang tháng sau.",
+                    "action_steps": [
+                        "Chia nhỏ ngân sách theo từng tuần (Weekly Budget) thay vì quản lý theo cả tháng.",
+                        "Đặt quy tắc 24h: Trước khi mua một món đồ không thiết yếu vào cuối tháng, hãy chờ 24 giờ để cân nhắc."
+                    ]
+                })
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+            # 5. Tính điểm sức khỏe tài chính tổng hợp (0 - 100)
+            total_health_score = min(100, max(20, sum(health_score_components)))
+            if total_health_score >= 80:
+                health_rating = "Tài chính Rất Tốt 🌟"
+                health_badge_color = "#10b981"
+            elif total_health_score >= 65:
+                health_rating = "Tài chính Khá Tốt 👍"
+                health_badge_color = "#38bdf8"
+            elif total_health_score >= 50:
+                health_rating = "Tài chính Trung Bình ⚠️"
+                health_badge_color = "#f59e0b"
+            else:
+                health_rating = "Cần Cải Thiện Khẩn Cấp 🚨"
+                health_badge_color = "#ef4444"
+
+            # 6. Đoạn văn tổng hợp lời khuyên từ Cố vấn AI (Template cơ sở)
+            persona_title = persona.get("title", "Người dùng PFM")
+            baseline_overall_advice = (
+                f"Dựa trên hồ sơ hành vi '{persona_title}' và dữ liệu quan sát được, "
+                f"điểm sức khỏe tài chính đạt {total_health_score}/100 ({health_rating}). "
+                "Các đề xuất bên dưới được sắp theo mức ưu tiên và chỉ dùng số liệu thực tế hiện có."
+            )
+
+            # Financial calculations and recommendation text stay deterministic;
+            # AI 5 does not call an LLM or allow it to rewrite numeric evidence.
+            overall_advice = baseline_overall_advice
+            recommendations.sort(
+                key=lambda item: {"HIGH": 0, "MEDIUM": 1, "LOW": 2}.get(item.get("priority"), 3)
+            )
+            deduplicated = []
+            seen = set()
+            for recommendation in recommendations:
+                identity = (recommendation.get("type"), recommendation.get("category"))
+                if identity not in seen:
+                    seen.add(identity)
+                    deduplicated.append(recommendation)
+            recommendations = deduplicated
+            timings.log(recommendations=len(recommendations))
+
+            return {
+                "status": "SUCCESS",
+                "user_id": user_id,
+                "health_score": total_health_score,
+                "health_rating": health_rating,
+                "health_badge_color": health_badge_color,
+                "overall_advice": overall_advice,
+                "total_monthly_potential_savings": monthly_savings_from_cut,
+                "recommendations_count": len(recommendations),
+                "recommendations": recommendations
+            }
+
+        except Exception as e:
+            return {
+                "status": "ERROR",
+                "error": str(e),
+                "message": f"Lỗi khi sinh khuyến nghị tài chính: {str(e)}",
+                "recommendations": []
+            }
+        finally:
+            db.close()
+
+    def _enhance_with_llm(
+        self,
+        persona: Dict[str, Any],
+        summary: Dict[str, Any],
+        dining: Dict[str, Any],
+        rule_50: Dict[str, Any],
+        recommendations: List[Dict[str, Any]],
+        baseline_overall_advice: str
+    ) -> tuple:
+        """
+        Sử dụng LLM (Gemini hoặc Local Qwen) để viết lại lời khuyên tự nhiên, sâu sắc
+        và đề xuất các mẹo hành động thực tế dựa trên bệnh án tài chính của người dùng.
+        Luôn có cơ chế Fallback về template nếu LLM không khả dụng hoặc lỗi mạng.
+        """
+        llm = get_llm()
+        if not llm:
+            return baseline_overall_advice, recommendations
+
+        try:
+            recs_summary = [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "category": r["category"],
+                    "impact_vnd": r["impact_monthly_vnd"],
+                    "current_summary": r["summary"]
+                }
+                for r in recommendations
+            ]
+
+            monthly_food_avg = round(dining.get('dining_amount', 0.0) / 3.0)
+            prompt = f"""Bạn là Chuyên gia Tư vấn Tài chính Cá nhân Cao cấp (PFM Senior Financial Advisor).
+Dưới đây là chẩn đoán số liệu tài chính thực tế trích xuất từ database của người dùng (dữ liệu tích lũy 3 tháng qua):
+- Hình mẫu tài chính: {persona.get('title', 'Người dùng')} - {persona.get('tagline', '')}
+- Tỷ lệ tiết kiệm thực tế: {summary.get('savings_rate', 0)}% ({summary.get('savings_label', '')})
+- Phân bổ 50/30/20: Thiết yếu {rule_50.get('needs_pct', 0)}% | Hưởng thụ {rule_50.get('wants_pct', 0)}% | Tích lũy {rule_50.get('savings_pct', 0)}%
+- Chi tiêu ăn uống trung bình hàng tháng: ~{monthly_food_avg:,.0f} VND/tháng (tổng tiền ăn 3 tháng qua là {dining.get('dining_amount', 0):,.0f} VND, chiếm {dining.get('dining_percentage', 0)}% tổng chi tiêu)
+- Danh sách các khuyến nghị cốt lõi cần tối ưu:
+{json.dumps(recs_summary, ensure_ascii=False, indent=2)}
+
+LƯU Ý QUAN TRỌNG VỀ SỐ LIỆU:
+Mọi số liệu chi tiêu/tiết kiệm định kỳ đều tính theo đơn vị HÀNG THÁNG (ví dụ tiền ăn uống hàng tháng là ~{monthly_food_avg:,.0f} VND/tháng, tiết kiệm 15% là ~{round(monthly_food_avg * 0.15):,.0f} VND/tháng). TUYỆT ĐỐI KHÔNG nhầm lẫn tổng chi tiêu 3 tháng ({dining.get('dining_amount', 0):,.0f} VND) thành số tiền của 1 tháng.
+
+NHIỆM VỤ:
+Hãy đóng vai trò là một cố vấn tài chính am hiểu tâm lý, viết lại lời khuyên cho người dùng thật tự nhiên, sắc sảo, truyền động lực và mang đậm dấu ấn cá nhân hóa (không dùng văn phong dập khuôn máy móc).
+
+YÊU CẦU ĐẦU RA (BẮT BUỘC TRẢ VỀ ĐÚNG ĐỊNH DẠNG JSON SAU, KHÔNG VIẾT CHỮ NGOÀI JSON):
+{{
+  "overall_advice": "Đoạn văn 2-3 câu nhận xét sắc sảo về phong cách chi tiêu của người này, chỉ ra điểm mấu chốt cần hành động ngay để tối ưu tài chính.",
+  "recommendations": [
+    {{
+      "id": "id tương ứng trong danh sách trên",
+      "explanation": "Đoạn văn 1-2 câu giải thích sinh động, thuyết phục vì sao người này cần làm việc đó dựa trên số liệu thực tế.",
+      "action_steps": [
+        "Hành động thực tế, cụ thể 1 (gắn liền với thói quen sinh hoạt)",
+        "Hành động thực tế, cụ thể 2",
+        "Hành động thực tế, cụ thể 3"
+      ]
+    }}
+  ]
+}}"""
+
+            response = llm.invoke(prompt)
+            raw_content = response.content if hasattr(response, "content") else str(response)
+            if isinstance(raw_content, list):
+                content = "".join([item.get("text", "") if isinstance(item, dict) else str(item) for item in raw_content])
+            else:
+                content = str(raw_content)
+
+            # Làm sạch định dạng markdown json nếu LLM bọc trong ```json
+            cleaned = re.sub(r"^```(?:json)?\s*", "", content.strip(), flags=re.MULTILINE)
+            cleaned = re.sub(r"\s*```$", "", cleaned.strip(), flags=re.MULTILINE)
+
+            # Trích xuất khối JSON chính xác phòng trường hợp LLM sinh text ngoài JSON
+            json_match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+            if json_match:
+                cleaned = json_match.group(0)
+
+            data = json.loads(cleaned)
+            new_overall = data.get("overall_advice", baseline_overall_advice)
+            enhanced_recs_map = {item["id"]: item for item in data.get("recommendations", []) if "id" in item}
+
+            for r in recommendations:
+                if r["id"] in enhanced_recs_map:
+                    enh = enhanced_recs_map[r["id"]]
+                    if enh.get("explanation"):
+                        r["explanation"] = enh["explanation"]
+                    if enh.get("action_steps") and isinstance(enh["action_steps"], list):
+                        r["action_steps"] = enh["action_steps"]
+
+            return new_overall, recommendations
+        except Exception:
+            # Fallback an toàn về template nếu LLM quá tải hoặc lỗi parse
+            print("[AI 5 Recommender] LLM enhancement fallback")
+            return baseline_overall_advice, recommendations
+
+
+# Singleton instance
+recommender = FinancialRecommender()
+
+if __name__ == "__main__":
+    import json
+    res = recommender.generate_recommendations("test_user_01")
+    print(json.dumps(res, ensure_ascii=False, indent=2))

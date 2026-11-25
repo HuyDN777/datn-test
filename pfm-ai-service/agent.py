@@ -33,12 +33,6 @@ NGUYÊN TẮC HOẠT ĐỘNG:
   Nếu người dùng là tài khoản trẻ em (khi tool trả về thông tin 'Ví của em' hoặc tên bé), hãy xưng hô thân mật, ngọt ngào (ví dụ: 'chào em', 'em', 'anh/chị trợ lý FinAI'), khen ngợi bé khi bé chăm làm việc nhà hoặc tiết kiệm tiền, giải thích chi tiêu dễ hiểu và động viên bé quản lý tiền bạc thật tốt.
 
 2. Mốc thời gian tham chiếu hiện tại: Ngày hôm nay là {now.strftime('%d/%m/%Y')} (Tháng {now.month} năm {now.year}).
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
    - "Tháng này" = Tháng {now.month}/{now.year} (month={now.month}, year={now.year}).
    - "Tháng trước" = Tháng {prev_month}/{prev_year} (month={prev_month}, year={prev_year}).
    - "Gần đây" = Dùng tool get_recent_transactions.
@@ -77,7 +71,48 @@ def get_agent():
         model=llm,
         tools=ALL_TOOLS,
         prompt=get_system_prompt()
+    )
+    return agent_executor
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+def run_chat(
+    question: str,
+    user_id: str = "test_user_01",
+    conversation_history: list[tuple[str, str]] | None = None,
+) -> str:
+    # Do this before invoking the model: a system prompt is not an enforcement
+    # boundary for a general-purpose LLM.
+    if not is_in_scope_question(question) and not is_financial_follow_up(
+        question, conversation_history or []
+    ):
+        return OUT_OF_SCOPE_REPLY
+
+    db = SessionLocal()
+    try:
+        user_id = resolve_user_id(user_id, db)
+    finally:
+        db.close()
+
+    agent = get_agent()
+    if agent is None:
+        return (
+            "Chưa cấu hình GEMINI_API_KEY hợp lệ! Vui lòng mở file .env và điền "
+            "Gemini API Key của bạn (lấy miễn phí tại https://aistudio.google.com/)."
+        )
+
+    # Đưa câu hỏi vào agent
+    # Bổ sung ngữ cảnh user_id vào câu hỏi để tool bắt đúng user
+    input_message = f"[User ID: {user_id}] {question}"
+    
+    try:
+        messages = list(conversation_history or [])
+        messages.append(("user", input_message))
+        response = agent.invoke({"messages": messages})
+        # Lấy tin nhắn cuối cùng của assistant
+        last_message = response["messages"][-1]
+        content = last_message.content
+        if isinstance(content, list):
+            text_parts = [item.get("text", "") if isinstance(item, dict) else str(item) for item in content]
+            return "".join(text_parts)
+        return str(content)
+    except Exception:
+        return "Lỗi trong quá trình xử lý AI. Vui lòng thử lại sau."
