@@ -29,12 +29,6 @@ public class FinAiActionExecutionService {
 
     /** Business write and COMPLETED status commit in the same database transaction. */
     @Transactional
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     public void execute(UUID userId, UUID actionId) {
         FinAiPendingAction action = actions.findOwnedForUpdate(actionId, userId)
                 .orElseThrow(() -> new BusinessException("Action not found", "FINAI_ACTION_NOT_FOUND", HttpStatus.NOT_FOUND));
@@ -69,5 +63,43 @@ public class FinAiActionExecutionService {
         } catch (Exception ex) {
             throw new FinAiExecutionException(safeError(ex), ex);
         }
+    }
 
-// [WIP] Can ra soat lai phan xu ly du lieu
+    /** Runs after the write transaction rolled back, so FAILED is durable without partial business data. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markFailed(UUID userId, UUID actionId, String error) {
+        FinAiPendingAction action = actions.findOwnedForUpdate(actionId, userId)
+                .orElseThrow(() -> new BusinessException("Action not found", "FINAI_ACTION_NOT_FOUND", HttpStatus.NOT_FOUND));
+        if (action.getStatus() != FinAiActionStatus.PENDING) return;
+        action.setStatus(FinAiActionStatus.FAILED); action.setExecutedAt(Instant.now());
+        action.setError(error.substring(0, Math.min(error.length(), 1000))); audit(action, "FAILED", action.getError());
+        if (systemAuditService != null) {
+            systemAuditService.record(AuditEventRequest.builder()
+                    .eventType(AuditEventType.FINAI_ACTION_EXECUTION_FAILED)
+                    .outcome(AuditOutcome.FAILURE)
+                    .severity(AuditSeverity.WARNING)
+                    .actorId(userId)
+                    .subjectUserId(userId)
+                    .source(AuditSource.FINAI)
+                    .correlationId("finai-" + action.getId())
+                    .resourceType("FINAI_ACTION")
+                    .resourceId(action.getId())
+                    .reasonCode("FINAI_EXECUTION_FAILED")
+                    .metadata(Map.of("toolName", action.getToolName()))
+                    .policyOverride(AuditFailurePolicy.MANDATORY_REQUIRES_NEW)
+                    .build());
+        }
+    }
+
+    private void audit(FinAiPendingAction action, String event, String detail) {
+        actions.save(action);
+        audits.save(FinAiActionAuditLog.builder().actionId(action.getId()).userId(action.getUserId())
+                .toolName(action.getToolName()).event(event).status(action.getStatus().name()).detail(detail).build());
+    }
+    private Map<String, Object> arguments(FinAiPendingAction action) {
+        try { return objectMapper.readValue(action.getArgumentsJson(), new TypeReference<>() {}); }
+        catch (Exception e) { throw new FinAiExecutionException("Invalid stored action", e); }
+    }
+    private String safeError(Exception e) { String m = e.getMessage(); return m == null ? "Business execution failed" : m.substring(0, Math.min(m.length(), 1000)); }
+}
+
