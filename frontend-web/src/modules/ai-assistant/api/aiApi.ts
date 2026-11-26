@@ -87,12 +87,6 @@ export interface BehaviorProfileResponse {
     wants_pct: number;
     savings_spent: number;
     savings_pct: number;
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   };
   dining_analysis: {
     dining_amount: number;
@@ -190,9 +184,116 @@ export async function getChatSessions(_userId?: string): Promise<ChatSessionItem
   }
 }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+export async function getSessionMessages(sessionId: string): Promise<ChatMessageItem[]> {
+  try {
+    const response = await api.get<ChatMessageItem[]>('/chat/sessions/' + sessionId + '/messages');
+    return response.data || [];
+  } catch (error) {
+    console.error('Lỗi khi lấy tin nhắn session:', error);
+    return [];
+  }
+}
+
+export async function deleteChatSession(sessionId: string): Promise<boolean> {
+  try {
+    await api.delete('/chat/sessions/' + sessionId);
+    return true;
+  } catch (error) {
+    console.error('Lỗi khi xóa session:', error);
+    return false;
+  }
+}
+
+/**
+ * Lấy hồ sơ hành vi chi tiêu (AI 2: Persona, 50/30/20, Radar Scores)
+ */
+export async function getBehaviorProfile(_userId?: string): Promise<BehaviorProfileResponse> {
+  void _userId;
+  const response = await api.get<BehaviorProfileResponse>('/behavior/profile', analyticsRequestConfig);
+  return response.data;
+}
+
+/**
+ * Lấy danh sách giao dịch bất thường (AI 4: Isolation Forest)
+ */
+export async function getSpendingAnomalies(_userId?: string): Promise<AnomalyItem[]> {
+  void _userId;
+  const response = await api.get<AnomalyItem[]>('/anomalies', analyticsRequestConfig);
+  return response.data || [];
+}
+
+/**
+ * Kiểm tra xem một giao dịch thêm mới có dấu hiệu bất thường không
+ */
+export async function checkTransactionAnomaly(amount: number, categoryId?: string, hour?: number) {
+  const response = await api.post('/anomalies/check', {
+    amount,
+    category_id: categoryId || 'cat_food',
+    hour: hour !== undefined ? hour : new Date().getHours(),
+  }, analyticsRequestConfig);
+  return response.data;
+}
+
+/**
+ * Lấy danh sách đề xuất tài chính & điểm sức khỏe từ AI (AI 5)
+ */
+export async function getAiRecommendations(_userId?: string): Promise<RecommendationResponse> {
+  void _userId;
+  const response = await api.get<RecommendationResponse>('/recommendations', analyticsRequestConfig);
+  return response.data;
+}
+
+/**
+ * Lấy dự báo số dư tài khoản đến cuối tháng (AI 3: Facebook Prophet)
+ */
+export async function getBalanceForecast(days: number = 30, _userId?: string): Promise<BalanceForecastResponse> {
+  void _userId;
+  const response = await api.get<BalanceForecastResponse>(`/forecast/balance?days=${days}`, analyticsRequestConfig);
+  return response.data;
+}
+
+/**
+ * Lấy dự báo chi tiêu cho một danh mục đến cuối tháng (AI 3)
+ */
+export async function getCategoryForecast(category?: string, _userId?: string): Promise<CategoryForecastResponse> {
+  void _userId;
+  const categoryQuery = category ? `?category=${encodeURIComponent(category)}` : '';
+  const response = await api.get<CategoryForecastResponse>(`/forecast/category${categoryQuery}`, analyticsRequestConfig);
+  return response.data;
+}
+
+export async function getTopCategoryForecasts(limit: number = 3, _userId?: string): Promise<TopCategoryForecastsResponse> {
+  void _userId;
+  const response = await api.get<TopCategoryForecastsResponse>(
+    `/forecast/categories?limit=${limit}`,
+    analyticsRequestConfig,
+  );
+  return response.data;
+}
+
+export interface GoalForecastItem {
+  goal_id: string;
+  name: string;
+  target_amount: number;
+  current_amount: number;
+  progress_pct: number;
+  remaining_amount: number;
+  months_needed: number;
+  estimated_completion_month: string;
+}
+
+export interface GoalForecastResponse {
+  status: string;
+  estimated_monthly_saving: number;
+  goals: GoalForecastItem[];
+  summary: string;
+}
+
+/**
+ * Lấy dự báo tiến độ hoàn thành các mục tiêu tài chính từ AI
+ */
+export async function getGoalsForecast(_userId?: string): Promise<GoalForecastResponse> {
+  void _userId;
+  const response = await api.get<GoalForecastResponse>('/forecast/goals', analyticsRequestConfig);
+  return response.data;
+}
