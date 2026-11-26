@@ -26,12 +26,6 @@ public class FinAiController {
     private final FinAiActionService actionService;
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
     @PostMapping("/chat")
     public ResponseEntity<FinAiChatResponse> chat(@AuthenticationPrincipal User user,
@@ -62,9 +56,40 @@ public class FinAiController {
             long durationMs = (System.nanoTime() - started) / 1_000_000;
             log.info("[FINAI_PIPELINE] stage=spring_total durationMs={} outcome=success", durationMs);
             return ResponseEntity.ok().header("Server-Timing", "finai;dur=" + durationMs).body(response);
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        } catch (IdempotencyService.IdempotencyConflictException | IdempotencyService.IdempotencyKeyMismatchException error) {
+            throw error;
+        } catch (RuntimeException error) {
+            if (claimed) idempotencyService.markFailed(idempotencyKey, user.getId(), error.getClass().getSimpleName());
+            log.warn("[FINAI_PIPELINE] stage=spring_total durationMs={} outcome=error type={}",
+                    (System.nanoTime() - started) / 1_000_000, error.getClass().getSimpleName());
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException("Unable to process FinAI idempotency record", error);
+        }
+    }
+    @PostMapping("/actions/{actionId}/confirm")
+    public ResponseEntity<FinAiActionResponse> confirm(@AuthenticationPrincipal User user, @PathVariable UUID actionId) {
+        return ResponseEntity.ok(actionService.confirm(user.getId(), actionId));
+    }
+    @PostMapping("/actions/{actionId}/cancel")
+    public ResponseEntity<FinAiActionResponse> cancel(@AuthenticationPrincipal User user, @PathVariable UUID actionId) {
+        return ResponseEntity.ok(actionService.cancel(user.getId(), actionId));
+    }
+    @GetMapping("/actions/{actionId}")
+    public ResponseEntity<FinAiActionResponse> getAction(@AuthenticationPrincipal User user, @PathVariable UUID actionId) {
+        return ResponseEntity.ok(actionService.get(user.getId(), actionId));
+    }
+    @GetMapping("/conversations")
+    public ResponseEntity<List<FinAiConversationSummaryResponse>> conversations(@AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(chatService.listSessions(user.getId()).stream()
+                .map(session -> FinAiConversationSummaryResponse.builder()
+                        .conversationId(session.getId()).title(session.getTitle())
+                        .createdAt(session.getCreatedAt()).updatedAt(session.getUpdatedAt()).build())
+                .toList());
+    }
+    @GetMapping("/conversations/{conversationId}")
+    public ResponseEntity<FinAiConversationResponse> conversation(@AuthenticationPrincipal User user, @PathVariable UUID conversationId) {
+        return ResponseEntity.ok(chatService.getConversation(user.getId(), conversationId));
     }
 }
+
