@@ -223,12 +223,6 @@ export function AIAssistantScreen({ onNotify }: { onNotify: (message: string) =>
     retryKeyRef.current = null
     setCurrentConversationId(item.conversationId)
     setIsLoading(true)
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     try {
       const conv = await finAiAgentApi.getConversation(item.conversationId)
       const rawActions = conv.actions || []
@@ -469,10 +463,289 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
 
   const handleSelectQuickPrompt = (promptText: string) => {
     handleSendMessage(promptText)
+  }
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+  const renderConversationItem = (item: FinAiConversationSummary, isToday: boolean) => {
+    const isActive = currentConversationId === item.conversationId
+    return (
+      <div
+        key={item.conversationId}
+        onClick={() => {
+          handleSelectConversation(item)
+          setMobileHistoryOpen(false)
+        }}
+        className={`session-item-row ${isActive ? 'active' : ''}`}
+      >
+        <div className="session-title-wrap">
+          <span className="session-icon-circle">
+            <MessageSquare size={15} strokeWidth={2} />
+          </span>
+          <div className="session-info">
+            <span className="session-title-text">{item.title || 'Cuộc trò chuyện mới'}</span>
+            <span className="session-time-text">
+              {formatConversationTime(item.updatedAt || item.createdAt, isToday)}
+            </span>
+          </div>
+        </div>
+        <span className="session-more-dots" aria-hidden="true">
+          <MoreHorizontal size={16} />
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="ai-copilot-container">
+      {/* SIDEBAR BÊN TRÁI: QUẢN LÝ CUỘC TRÒ CHUYỆN */}
+      {mobileHistoryOpen && (
+        <div className="ai-sidebar-backdrop" onClick={() => setMobileHistoryOpen(false)} />
+      )}
+      <aside className={`ai-sidebar ${mobileHistoryOpen ? 'is-mobile-open' : ''}`}>
+        <div className="ai-sidebar-header">
+          <button
+            type="button"
+            onClick={() => {
+              handleNewChat()
+              setMobileHistoryOpen(false)
+            }}
+            className="btn-new-chat-prominent"
+          >
+            <Plus size={17} strokeWidth={2.4} />
+            <span>Cuộc trò chuyện mới</span>
+          </button>
+
+          <div className="ai-sidebar-search">
+            <Search size={15} className="ai-sidebar-search-icon" />
+            <input
+              type="text"
+              value={searchHistory}
+              onChange={(e) => setSearchHistory(e.target.value)}
+              placeholder="Tìm trong hội thoại..."
+              className="ai-sidebar-search-input"
+            />
+          </div>
+        </div>
+
+        <div className="ai-sidebar-body">
+          {todayConversations.length === 0 && earlierConversations.length === 0 ? (
+            <div className="ai-sidebar-empty">
+              {searchHistory.trim()
+                ? 'Không tìm thấy cuộc trò chuyện phù hợp.'
+                : 'Chưa có lịch sử trò chuyện nào.'}
+            </div>
+          ) : (
+            <>
+              {todayConversations.length > 0 && (
+                <div className="ai-history-group">
+                  <div className="ai-section-title">Hôm nay</div>
+                  <div className="ai-history-list">
+                    {todayConversations.map((item) => renderConversationItem(item, true))}
+                  </div>
+                </div>
+              )}
+
+              {earlierConversations.length > 0 && (
+                <div className="ai-history-group">
+                  <button
+                    type="button"
+                    onClick={() => setEarlierExpanded((prev) => !prev)}
+                    className="ai-section-toggle"
+                  >
+                    <span>Trước đó</span>
+                    {earlierExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  </button>
+                  {earlierExpanded && (
+                    <div className="ai-history-list">
+                      {earlierConversations.map((item) => renderConversationItem(item, false))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+
+      {/* KHUNG TRÒ CHUYỆN TRUNG TÂM (MAIN CHAT AREA) */}
+      <main className="ai-main-chat-area">
+        {/* Mobile-only top toolbar to toggle conversation drawer */}
+        <div className="ai-mobile-bar">
+          <button
+            type="button"
+            onClick={() => setMobileHistoryOpen(true)}
+            className="btn-mobile-history"
+            title="Lịch sử hội thoại"
+            aria-label="Mở lịch sử hội thoại"
+          >
+            <Clock size={15} />
+            <span>Lịch sử</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className="btn-mobile-new-chat"
+          >
+            <Plus size={14} />
+            <span>Phiên mới</span>
+          </button>
+        </div>
+
+        {/* Vùng hiển thị tin nhắn hoặc Màn hình chào mừng */}
+        <div className={`ai-messages-scrollview ${messages.length === 0 ? 'is-empty' : ''}`}>
+          {messages.length === 0 ? (
+            <div className="welcome-hero-box">
+              <div className="welcome-logo-badge">
+                <img src="/finai-avatar.jpg" alt="FinAI" className="ai-avatar-img" />
+              </div>
+              <h1 className="welcome-title">
+                {isChildAccount
+                  ? 'Xin chào! FinAI có thể giúp gì cho em hôm nay?'
+                  : 'Xin chào! Tôi có thể giúp gì cho bạn hôm nay?'}
+              </h1>
+              <p className="welcome-desc">
+                {isChildAccount ? (
+                  <>
+                    FinAI có thể giúp em xem số dư ví, thống kê chi tiêu và{' '}
+                    <strong>trực tiếp ghi chép tiền tiêu vặt</strong> theo yêu cầu của em.
+                  </>
+                ) : (
+                  <>
+                    FinAI có thể tra cứu chi tiêu, dự báo số dư và{' '}
+                    <strong>trực tiếp chuẩn bị giao dịch, ngân sách</strong> theo yêu cầu của bạn.
+                  </>
+                )}
+              </p>
+
+              <div className="quick-prompts-grid">
+                {quickQuestions.map((q, idx) => {
+                  const IconComponent = q.icon
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSelectQuickPrompt(q.prompt)}
+                      className="prompt-card-btn"
+                    >
+                      <span className="prompt-card-icon">
+                        <IconComponent size={18} strokeWidth={2.1} />
+                      </span>
+                      <div className="prompt-card-copy">
+                        <span className="prompt-card-title">{q.title}</span>
+                        <span className="prompt-card-sub">{q.subtitle}</span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="ai-messages-inner">
+              {messages.map((msg) => {
+                const isAssistant = msg.author === 'assistant'
+                return (
+                  <div
+                    key={msg.id}
+                    className={`chat-row ${isAssistant ? 'assistant-row' : 'user-row'}`}
+                  >
+                    {isAssistant && (
+                      <div className="message-avatar assistant-avatar">
+                        <img src="/finai-avatar.jpg" alt="FinAI" className="ai-avatar-img" />
+                      </div>
+                    )}
+                    <div className="message-bubble">
+                      {isAssistant ? <FormattedMarkdown content={msg.text} /> : msg.text}
+                      {msg.clarification && (
+                        <FinAiChoices
+                          key={msg.clarification.draftId}
+                          clarification={msg.clarification}
+                          disabled={
+                            isLoading ||
+                            messages.filter((item) => !String(item.id).startsWith('err-')).at(-1)?.id !==
+                              msg.id
+                          }
+                          onSelect={handleSendMessage}
+                        />
+                      )}
+
+                      {msg.actions && msg.actions.length > 0 && (
+                        <div className="action-cards-container">
+                          {msg.actions.map((act) => (
+                            <FinAiActionCard
+                              key={act.actionId}
+                              action={act}
+                              onConfirm={handleConfirmAction}
+                              onCancel={handleCancelAction}
+                              isProcessing={actionProcessingId === act.actionId}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+
+              {isLoading && requestAbortRef.current && (
+                <div className="chat-row assistant-row typing-row">
+                  <div className="message-avatar assistant-avatar">
+                    <img src="/finai-avatar.jpg" alt="FinAI" className="ai-avatar-img" />
+                  </div>
+                  <div className="ai-typing-indicator">
+                    <div className="typing-dot" />
+                    <div className="typing-dot" />
+                    <div className="typing-dot" />
+                    <span role="status">
+                      {isTakingLong ? 'FinAI vẫn đang xử lý yêu cầu của bạn...' : 'FinAI đang suy nghĩ...'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+        </div>
+
+        {/* Khung nhập liệu phía dưới */}
+        <div className="ai-input-wrapper">
+          <form onSubmit={handleSubmit} className="ai-input-card">
+            <textarea
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  handleSubmit()
+                }
+              }}
+              rows={1}
+              placeholder="Hỏi hoặc ra lệnh cho FinAI..."
+              className="ai-textarea"
+            />
+            {isLoading && requestAbortRef.current ? (
+              <button
+                type="button"
+                onClick={handleCancelWait}
+                className="btn-send-message btn-stop-message"
+                title="Dừng phản hồi"
+                aria-label="Dừng phản hồi"
+              >
+                <span className="stop-square-icon" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!query.trim() || isLoading}
+                className="btn-send-message"
+                title="Gửi tin nhắn (Enter)"
+                aria-label="Gửi tin nhắn"
+              >
+                <ArrowRight size={18} strokeWidth={2.2} />
+              </button>
+            )}
+          </form>
+        </div>
+      </main>
+    </div>
+  )
+}

@@ -120,12 +120,6 @@ export function FinAiActionCard({
       create_goal: 'Đề xuất mục tiêu', contribute_to_goal: 'Đề xuất đóng góp mục tiêu',
       create_debt: 'Đề xuất khoản nợ', record_debt_payment: 'Đề xuất thanh toán nợ',
       update_budget: 'Đề xuất cập nhật ngân sách',
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
       create_schedule: 'Đề xuất lịch tài chính', update_schedule: 'Đề xuất cập nhật lịch',
       create_account: 'Đề xuất tài khoản mới',
       create_group_transaction: 'Đề xuất chi tiêu nhóm', contribute_group_fund: 'Đề xuất nộp quỹ nhóm',
@@ -256,10 +250,159 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
         <div className="action-amount-box">
           <span className="amount-label">Tổng hạn mức</span>
           <span className="amount-number budget">
+            {formatCurrency(preview.totalAmount)}
+          </span>
+        </div>
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+        <div className="action-details-list">
+          {preview.name && (
+            <div className="action-detail-item">
+              <div className="item-left">
+                <span className="item-icon"><FinanceIcon name="wallet" size={16} /></span>
+                <span className="item-label">Tên ngân sách</span>
+              </div>
+              <span className="item-value">{preview.name}</span>
+            </div>
+          )}
+
+          {(preview.startDate || preview.periodType) && (
+            <div className="action-detail-item">
+              <div className="item-left">
+                <span className="item-icon"><FinanceIcon name="calendar" size={16} /></span>
+                <span className="item-label">Kỳ hạn</span>
+              </div>
+              <span className="item-value">
+                {preview.startDate && preview.endDate
+                  ? `${formatDateDisplay(preview.startDate)} → ${formatDateDisplay(preview.endDate)}`
+                  : preview.periodType || 'Tháng'}
+              </span>
+            </div>
+          )}
+
+          {preview.items && preview.items.length > 0 && (
+            <div className="action-detail-item" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <div className="item-left" style={{ marginBottom: 6 }}>
+                <span className="item-icon"><FinanceIcon name="tag" size={16} /></span>
+                <span className="item-label">Hạn mức theo danh mục</span>
+              </div>
+              <div className="budget-items-box">
+                {preview.items.map((item, idx) => (
+                  <div key={idx} className="budget-cat-row">
+                    <span className="budget-cat-name">
+                      {item.categoryName || item.category || 'Chung'}
+                    </span>
+                    <span className="budget-cat-amt">{formatCurrency(item.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderGenericPreview = () => {
+    const isDebt = preview.entityType === 'DEBT' || action.toolName === 'create_debt' || toolName === 'create_debt';
+    const isInstallment = isDebt && Boolean(
+      preview.paymentFrequency &&
+      preview.paymentFrequency !== 'ONE_TIME' &&
+      preview.paymentAmount != null &&
+      preview.nextPaymentDate !== preview.dueDate
+    );
+
+    const amount = preview.amount ?? preview.targetAmount ?? preview.afterAmount ?? preview.principalAmount;
+
+    let rows: [string, any][] = [];
+    if (isDebt && !isInstallment) {
+      // Khoản nợ trả 1 lần (không trả góp): chỉ hiển thị hạn trả và số tiền phải trả
+      rows = [
+        ['Đối tượng', preview.entityName || preview.name],
+        ['Loại', preview.debtType || preview.goalType || preview.scheduleType || preview.accountType],
+        ['Kỳ hạn trả', preview.dueDate || preview.nextPaymentDate || preview.date || preview.targetDate],
+        ['Số tiền phải trả', amount != null ? formatCurrency(amount) : null],
+        ['Ví / tài khoản', preview.accountName],
+        ['Ghi chú', preview.note || description],
+      ];
+    } else {
+      rows = [
+        ['Đối tượng', preview.entityName || preview.name],
+        ['Loại', preview.goalType || preview.debtType || preview.scheduleType || preview.accountType || preview.paymentFrequency],
+        ['Ví / tài khoản', preview.accountName],
+        ['Ngày thực hiện', preview.date || preview.targetDate || (!preview.nextPaymentDate ? preview.startDate : null)],
+        ['Ngày kỳ đầu', preview.nextPaymentDate],
+        ['Ngày kỳ cuối', preview.dueDate],
+        ['Số tiền mỗi kỳ', preview.paymentAmount != null ? formatCurrency(preview.paymentAmount) : null],
+        ['Trước → sau', preview.beforeAmount != null && preview.afterAmount != null
+          ? `${formatCurrency(preview.beforeAmount)} → ${formatCurrency(preview.afterAmount)}` : null],
+        ['Ghi chú', preview.note || description],
+      ];
+    }
+    const filteredRows = rows.filter(([, value]) => value != null && value !== '');
+    if (toolName === 'create_group_transaction') {
+      filteredRows.splice(1, 0,
+        ['Nguồn tiền', preview.paymentSource === 'GROUP_FUND' ? 'Quỹ nhóm' : preview.paymentSource === 'PERSONAL_ACCOUNT' ? 'Ví cá nhân chi hộ' : preview.accountName],
+        ...(preview.categoryName ? [['Danh mục', preview.categoryName] as [string, string]] : []),
+        ...(preview.splitCount ? [['Phân chia', `${preview.splitMethod === 'EQUAL' ? 'Chia đều' : 'Theo số tiền'} · ${preview.splitCount} thành viên`] as [string, string]] : []),
+      );
+    }
+    return (
+      <div className="action-card-body">
+        {amount != null && <div className="action-amount-box"><span className="amount-label">Số tiền</span><span className="amount-number budget">{formatCurrency(amount)}</span></div>}
+        <div className="action-details-list">
+          {filteredRows.map(([label, value]) => <div className="action-detail-item" key={String(label)}><span className="item-label">{label}</span><span className="item-value">{String(label).includes('Ngày') || String(label).includes('Kỳ hạn') ? formatDateDisplay(String(value)) : String(value)}</span></div>)}
+        </div>
+        {preview.warning && <div className="action-error-box"><FinanceIcon name="info" size={14} /><span>{preview.warning}</span></div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className={`finai-action-card status-${status.toLowerCase()}`}>
+      {/* Header */}
+      {renderCardHeader()}
+
+      {/* Body preview */}
+      {toolName === 'create_budget' ? renderBudgetPreview()
+        : (toolName === 'create_transaction' || toolName === 'create_child_spend' || toolName === 'deposit_child_wallet') ? renderTransactionPreview()
+        : renderGenericPreview()}
+
+      {/* Error display */}
+      {error && (
+        <div className="action-error-box">
+          <FinanceIcon name="danger" size={14} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Expiry hint */}
+      {expiresAt && isPending && (
+        <div className="action-expires-hint">
+          <span>⏱️ Đề xuất tự động hết hạn: {new Date(expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
+      )}
+
+      {/* Actions footer */}
+      {isPending && (
+        <div className="action-card-footer">
+          <button
+            type="button"
+            className="action-btn-cancel"
+            onClick={handleCancelClick}
+            disabled={isProcessing || internalLoading !== null}
+          >
+            {internalLoading === 'cancel' ? 'Đang hủy...' : 'Hủy bỏ'}
+          </button>
+          <button
+            type="button"
+            className="action-btn-confirm"
+            onClick={handleConfirmClick}
+            disabled={isProcessing || internalLoading !== null}
+          >
+            {internalLoading === 'confirm' ? 'Đang thực thi...' : 'Xác nhận'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
