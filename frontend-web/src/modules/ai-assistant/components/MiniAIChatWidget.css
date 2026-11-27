@@ -1,0 +1,575 @@
+/* MiniAIChatWidget.css - Khung chat nhỏ góc phải dưới */
+
+.mini-ai-chat-window {
+  position: fixed;
+  bottom: 24px;
+  right: 86px;
+  width: 400px;
+  max-width: calc(100vw - 110px);
+  height: 560px;
+  max-height: calc(100vh - 60px);
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 9999;
+  animation: miniPopIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+}
+
+.mini-ai-header {
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #059669 0%, #007F53 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mini-ai-header-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mini-ai-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #0B0F19;
+  border: 1.5px solid rgba(16, 185, 129, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mini-ai-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.mini-ai-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mini-ai-badge {
+  font-size: 0.72rem;
+  color: #a7f3d0;
+  display: block;
+}
+
+.mini-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-ai-btn-icon {
+  background: rgba(255, 255, 255, 0.12);
+  border: none;
+  color: #ffffff;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: all 0.15s;
+}
+
+.mini-ai-btn-icon:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: scale(1.05);
+}
+
+.mini-ai-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #f8fafc;
+}
+
+.mini-msg-row {
+  display: flex;
+  gap: 8px;
+  max-width: 92%;
+}
+
+.mini-msg-row.user {
+  margin-left: auto;
+  flex-direction: row-reverse;
+}
+
+.mini-msg-row.assistant {
+  margin-right: auto;
+  align-items: flex-start;
+}
+
+.mini-msg-row.typing-row {
+  align-items: center;
+}
+
+.mini-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0B0F19;
+  border: 1.5px solid rgba(16, 185, 129, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.mini-msg-content-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mini-msg-bubble {
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.mini-msg-row.user .mini-msg-bubble {
+  white-space: pre-wrap;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.2);
+}
+
+.mini-msg-row.assistant .mini-msg-bubble {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #e2e8f0;
+  border-bottom-left-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+/* Thẻ action lồng trong mini chat */
+.mini-actions-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mini-actions-container .finai-action-card {
+  margin: 0;
+  width: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+/* Giao diện thẻ gợi ý nhanh phong cách bản App FinAI */
+.mini-quick-grid {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.mini-quick-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+}
+
+.mini-quick-card:hover {
+  background: #f0fdf4;
+  border-color: #059669;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.14);
+}
+
+.mini-quick-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-quick-icon-wrap {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+
+.mini-quick-card:hover .mini-quick-icon-wrap {
+  background: #d1fae5;
+}
+
+.mini-quick-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #0f172a;
+  flex: 1;
+  letter-spacing: 0;
+}
+
+.mini-quick-arrow {
+  font-size: 16px;
+  color: #94a3b8;
+  transition: transform 0.2s, color 0.2s;
+}
+
+.mini-quick-card:hover .mini-quick-arrow {
+  color: #059669;
+  transform: translateX(3px);
+}
+
+.mini-quick-desc {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.4;
+  padding-left: 34px;
+}
+
+.mini-typing-bubble {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom-left-radius: 4px;
+}
+
+.mini-typing-label {
+  margin-left: 4px;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.mini-cancel-wait {
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  padding: 3px 6px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mini-cancel-wait:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 2px;
+}
+
+html.dark .mini-cancel-wait,
+body.dark .mini-cancel-wait,
+html.dark .mini-typing-label,
+body.dark .mini-typing-label {
+  color: #cbd5e1;
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  background: #10b981;
+  border-radius: 50%;
+  animation: miniBounce 1.4s infinite ease-in-out both;
+}
+
+.mini-dot:nth-child(1) { animation-delay: -0.32s; }
+.mini-dot:nth-child(2) { animation-delay: -0.16s; }
+
+.mini-ai-chips {
+  padding: 8px 12px;
+  background: #ffffff;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mini-ai-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.mini-chip-btn {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  padding: 5px 11px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: #475569;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.mini-chip-btn:hover {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.mini-ai-footer {
+  padding: 10px 12px;
+  background: #ffffff;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-ai-input {
+  flex: 1;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  outline: none;
+  background: #f8fafc;
+  color: #0f172a;
+  transition: all 0.15s;
+}
+
+.mini-ai-input:focus {
+  border-color: #10b981;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.mini-ai-btn-send {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #059669;
+  color: #ffffff;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+
+.mini-ai-btn-send:hover:not(:disabled) {
+  background: #007F53;
+  transform: scale(1.05);
+}
+
+.mini-ai-btn-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mini-ai-btn-stop {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.mini-ai-btn-stop:hover:not(:disabled) {
+  background: #dc2626;
+  transform: scale(1.05);
+}
+
+.mini-stop-square {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: currentColor;
+  display: block;
+}
+
+html.dark .mini-ai-btn-stop,
+body.dark .mini-ai-btn-stop {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+html.dark .mini-ai-btn-stop:hover:not(:disabled),
+body.dark .mini-ai-btn-stop:hover:not(:disabled) {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* ==============================================================
+   DARK MODE - ĐỒNG BỘ HOÀN TOÀN THEO TONE DARK FINORA (#0B0F19, #111827, #1E293B)
+   ============================================================== */
+html.dark .mini-ai-chat-window,
+body.dark .mini-ai-chat-window {
+  background: #0B0F19;
+  border: 1px solid #1E293B;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+html.dark .mini-ai-body,
+body.dark .mini-ai-body {
+  background: #0B0F19;
+}
+
+html.dark .mini-msg-row.assistant .mini-msg-bubble,
+body.dark .mini-msg-row.assistant .mini-msg-bubble {
+  background: #111827;
+  border-color: #1E293B;
+  color: #F8FAFC;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+html.dark .mini-typing-bubble,
+body.dark .mini-typing-bubble {
+  background: #111827;
+  border-color: #1E293B;
+}
+
+html.dark .mini-ai-chips,
+body.dark .mini-ai-chips {
+  background: #0B0F19;
+  border-top-color: #1E293B;
+}
+
+/* Dark Mode Quick Cards */
+html.dark .mini-quick-card,
+body.dark .mini-quick-card {
+  background: #111827;
+  border-color: #1E293B;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+html.dark .mini-quick-card:hover,
+body.dark .mini-quick-card:hover {
+  background: #162234;
+  border-color: #10B981;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2);
+}
+
+html.dark .mini-quick-icon-wrap,
+body.dark .mini-quick-icon-wrap {
+  background: rgba(52, 211, 153, 0.15);
+}
+
+html.dark .mini-quick-title,
+body.dark .mini-quick-title {
+  color: #F8FAFC;
+}
+
+html.dark .mini-quick-desc,
+body.dark .mini-quick-desc {
+  color: #94A3B8;
+}
+
+html.dark .mini-chip-btn,
+body.dark .mini-chip-btn {
+  background: #111827;
+  border-color: #1E293B;
+  color: #94A3B8;
+}
+
+html.dark .mini-chip-btn:hover,
+body.dark .mini-chip-btn:hover {
+  background: #1F2937;
+  border-color: #10b981;
+  color: #34D399;
+}
+
+html.dark .mini-ai-footer,
+body.dark .mini-ai-footer {
+  background: #0B0F19;
+  border-top-color: #1E293B;
+}
+
+html.dark .mini-ai-input,
+body.dark .mini-ai-input {
+  background: #111827;
+  border-color: #1E293B;
+  color: #F8FAFC;
+}
+
+html.dark .mini-ai-input:focus,
+body.dark .mini-ai-input:focus {
+  border-color: #10b981;
+  background: #111827;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+/* ========================================================
+   RESPONSIVE CHO THIẾT BỊ DI ĐỘNG (<= 768px)
+   ======================================================== */
+@media (max-width: 768px) {
+  .mini-ai-chat-window {
+    left: 10px;
+    right: 10px;
+    bottom: 68px;
+    width: auto;
+    max-width: none;
+    height: min(74dvh, 560px);
+    max-height: calc(100dvh - 84px);
+    border-radius: 18px;
+  }
+
+  .mini-msg-row {
+    max-width: 96%;
+  }
+
+  .mini-ai-quick-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+@keyframes miniPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes miniBounce {
+  0%, 80%, 100% { transform: scale(0); }
+  40% { transform: scale(1); }
+}
+
+
