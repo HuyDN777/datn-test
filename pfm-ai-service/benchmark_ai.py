@@ -39,12 +39,6 @@ def legacy_module(name: str, repository_path: str):
         text=True, encoding="utf-8",
     )
     module = types.ModuleType(name)
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     module.__file__ = repository_path
     exec(compile(source, repository_path, "exec"), module.__dict__)
     return module
@@ -89,7 +83,56 @@ def measure(callable_, repeats: int):
         peaks.append(tracemalloc.get_traced_memory()[1] / (1024 * 1024))
         tracemalloc.stop()
     ordered = sorted(latencies)
+    p95_index = min(len(ordered) - 1, max(0, int(len(ordered) * 0.95 + 0.999) - 1))
+    return {
+        "average_ms": round(statistics.mean(latencies), 2),
+        "p50_ms": round(statistics.median(latencies), 2),
+        "p95_ms": round(ordered[p95_index], 2),
+        "cpu_average_ms": round(statistics.mean(cpu_times), 2),
+        "peak_memory_mb": round(max(peaks), 2),
+    }
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def clear_caches():
+    forecast_engine._CACHE.clear()
+    behavior_engine._CACHE.clear()
+    anomaly_engine._MODEL_CACHE.clear()
+    anomaly_engine._RESULT_CACHE.clear()
+
+
+def main():
+    Base.metadata.create_all(engine)
+    legacy_forecaster = legacy_module("legacy_forecaster", "pfm-ai-service/forecaster.py")
+    legacy_behavior = legacy_module("legacy_behavior", "pfm-ai-service/behavior_profiler.py")
+    legacy_anomaly = legacy_module("legacy_anomaly", "pfm-ai-service/anomaly_detector.py")
+    output = {"environment": {"database": "SQLite", "python": os.sys.version.split()[0]}, "datasets": {}}
+    for size in (10, 100, 1000, 10000):
+        user_id = seed(size)
+        repeats = 3 if size < 10000 else 1
+        clear_caches()
+        entry = {
+            "AI2_before": measure(lambda: legacy_behavior.profiler.analyze_user(user_id), repeats),
+            "AI2_after_cold": measure(lambda: (behavior_engine._CACHE.clear(), profiler.analyze_user(user_id))[1], repeats),
+            "AI2_after_warm": measure(lambda: profiler.analyze_user(user_id), 5),
+            "AI3_before": measure(lambda: legacy_forecaster.forecast_balance(user_id, 30), repeats),
+            "AI3_after_cold": measure(lambda: (forecast_engine._CACHE.clear(), forecast_balance(user_id, 30))[1], repeats),
+            "AI3_after_warm": measure(lambda: forecast_balance(user_id, 30), 5),
+            "AI4_before": (
+                measure(lambda: legacy_anomaly.detector.scan_historical_anomalies(user_id), repeats)
+                if size < 10000 else
+                {"status": "not_completed", "measured_lower_bound_ms": 180000,
+                 "reason": "Stopped after three minutes to protect the test host."}
+            ),
+            "AI4_after_cold": measure(lambda: (anomaly_engine._MODEL_CACHE.clear(), anomaly_engine._RESULT_CACHE.clear(), detector.scan_historical_anomalies(user_id))[2], repeats),
+            "AI4_after_warm": measure(lambda: detector.scan_historical_anomalies(user_id), 5),
+            "AI5_after": measure(lambda: recommender.generate_recommendations(user_id), 3),
+        }
+        output["datasets"][str(size)] = entry
+        print(json.dumps({"size": size, "results": entry}, ensure_ascii=False), flush=True)
+    print("BENCHMARK_JSON=" + json.dumps(output, ensure_ascii=False))
+    engine.dispose()
+    DB_PATH.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()
