@@ -97,12 +97,6 @@ class TransactionServiceOwnershipTest {
         when(childWalletRepository.findByUserId(userId)).thenReturn(Optional.empty());
         when(receiptRepository.findByIdAndUserId(receiptId, userId)).thenReturn(Optional.empty());
 
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
         assertThrows(BusinessException.class, () -> service.createTransaction(userId, request));
 
         verify(accountRepository, never()).save(any());
@@ -209,9 +203,129 @@ class TransactionServiceOwnershipTest {
                 .baseAmount(new BigDecimal("100.00"))
                 .exchangeRate(BigDecimal.ONE)
                 .version(0L)
+                .build();
+        UpdateTransactionRequest request = UpdateTransactionRequest.builder()
+                .toAccountId(foreignDestinationId)
+                .version(0L)
+                .build();
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        when(transactionRepository.findByIdAndUserId(transactionId, userId)).thenReturn(Optional.of(transaction));
+        when(accountRepository.findByIdAndUserId(sourceAccountId, userId)).thenReturn(Optional.of(source));
+        when(accountRepository.findByIdAndUserId(foreignDestinationId, userId)).thenReturn(Optional.empty());
+
+        assertThrows(AccountNotFoundException.class,
+                () -> service.updateTransaction(userId, transactionId, request));
+
+        assertEquals(new BigDecimal("900.00"), source.getBalance());
+        verify(accountRepository, never()).save(any());
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    void movingExpenseBetweenOwnedAccountsKeepsBalancesConsistent() {
+        UUID userId = UUID.randomUUID();
+        UUID transactionId = UUID.randomUUID();
+        UUID oldAccountId = UUID.randomUUID();
+        UUID newAccountId = UUID.randomUUID();
+        UUID categoryId = UUID.randomUUID();
+        Transaction transaction = expense(userId, oldAccountId, categoryId, new BigDecimal("100.00"));
+        Account oldAccount = Account.builder().id(oldAccountId).userId(userId).balance(new BigDecimal("900.00")).build();
+        Account newAccount = Account.builder().id(newAccountId).userId(userId).balance(new BigDecimal("500.00")).build();
+        Category category = Category.builder().id(categoryId).build();
+        UpdateTransactionRequest request = UpdateTransactionRequest.builder()
+                .accountId(newAccountId)
+                .amount(new BigDecimal("50.00"))
+                .version(0L)
+                .build();
+
+        when(transactionRepository.findByIdAndUserId(transactionId, userId)).thenReturn(Optional.of(transaction));
+        when(accountRepository.findByIdAndUserId(oldAccountId, userId)).thenReturn(Optional.of(oldAccount));
+        when(accountRepository.findByIdAndUserId(newAccountId, userId)).thenReturn(Optional.of(newAccount));
+        when(categoryRepository.findByIdAndUserIdOrSystem(categoryId, userId)).thenReturn(Optional.of(category));
+        when(transactionRepository.save(any(Transaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateTransaction(userId, transactionId, request);
+
+        assertEquals(new BigDecimal("1000.00"), oldAccount.getBalance());
+        assertEquals(new BigDecimal("450.00"), newAccount.getBalance());
+        assertEquals(newAccountId, transaction.getAccountId());
+        assertEquals(new BigDecimal("50.00"), transaction.getAmount());
+    }
+
+    @Test
+    void deleteTransactionPropagatesGoalSyncFailureForRollback() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        UUID transactionId = UUID.randomUUID();
+        Transaction transaction = expense(userId, accountId, UUID.randomUUID(), new BigDecimal("100.00"));
+        transaction.setId(transactionId);
+
+        Account account = Account.builder()
+                .id(accountId)
+                .userId(userId)
+                .balance(new BigDecimal("500.00"))
+                .build();
+        Goal goal = Goal.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .name("Quỹ khẩn cấp")
+                .currentAmount(new BigDecimal("200.00"))
+                .build();
+        GoalContribution contrib = GoalContribution.builder()
+                .id(UUID.randomUUID())
+                .goal(goal)
+                .transactionId(transactionId)
+                .amount(new BigDecimal("100.00"))
+                .build();
+
+        when(transactionRepository.findByIdAndUserId(transactionId, userId)).thenReturn(Optional.of(transaction));
+        when(accountRepository.findByIdAndUserId(accountId, userId)).thenReturn(Optional.of(account));
+        when(goalContributionRepository.findByTransactionId(transactionId)).thenReturn(Optional.of(contrib));
+        when(goalRepository.save(any(Goal.class))).thenThrow(new IllegalStateException("DB sync error"));
+
+        assertThrows(IllegalStateException.class, () -> service.deleteTransaction(userId, transactionId, 0L));
+    }
+
+    @Test
+    void getTransactionSummaryBatchesCategoryLookupInsteadOfNPlusOne() {
+        UUID userId = UUID.randomUUID();
+        UUID cat1 = UUID.randomUUID();
+        UUID cat2 = UUID.randomUUID();
+        java.time.LocalDate from = java.time.LocalDate.of(2026, 11, 1);
+        java.time.LocalDate to = java.time.LocalDate.of(2026, 11, 30);
+
+        when(transactionRepository.getRecognizedSummary(userId, from, to, null))
+                .thenReturn(new Object[]{BigDecimal.ZERO, new BigDecimal("300000"), 2L});
+        when(transactionRepository.getRecognizedCategories(userId, from, to, null))
+                .thenReturn(java.util.List.of(
+                        new Object[]{cat1, new BigDecimal("200000"), 1L, new BigDecimal("200000")},
+                        new Object[]{cat2, new BigDecimal("100000"), 1L, new BigDecimal("100000")}
+                ));
+        when(categoryRepository.findAllById(any())).thenReturn(java.util.List.of(
+                Category.builder().id(cat1).name("Ăn uống").build(),
+                Category.builder().id(cat2).name("Di chuyển").build()
+        ));
+
+        var summary = service.getTransactionSummary(userId, from, to, "day", null);
+
+        assertEquals(2, summary.getByCategory().size());
+        assertEquals("Ăn uống", summary.getByCategory().get(0).getCategoryName());
+        assertEquals("Di chuyển", summary.getByCategory().get(1).getCategoryName());
+        verify(categoryRepository).findAllById(any());
+        verify(categoryRepository, never()).findById(any());
+    }
+
+    private Transaction expense(UUID userId, UUID accountId, UUID categoryId, BigDecimal amount) {
+        return Transaction.builder()
+                .id(UUID.randomUUID())
+                .userId(userId)
+                .accountId(accountId)
+                .categoryId(categoryId)
+                .type(TransactionType.EXPENSE)
+                .amount(amount)
+                .baseAmount(amount)
+                .exchangeRate(BigDecimal.ONE)
+                .version(0L)
+                .build();
     }
 }
