@@ -15,12 +15,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
 
 class FinAiChildWalletLedgerTest {
     @Test
@@ -39,9 +33,26 @@ class FinAiChildWalletLedgerTest {
         when(repository.findPostedEntries(eq(walletId), any(), any(), eq(zone.getId()))).thenReturn(entries);
 
         var report = new FinAiChildWalletLedger(repository)
+                .read(walletId, day, day, zone, TransactionFilter.builder().build(), "day");
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        assertEquals(BigDecimal.valueOf(40_000), report.summary().get("totalExpense"));
+        assertEquals(BigDecimal.valueOf(20_000), report.summary().get("totalGoalDeposits"));
+        assertEquals(BigDecimal.valueOf(2_000), report.summary().get("totalOtherDeposits"));
+        assertEquals(BigDecimal.valueOf(62_000), report.summary().get("totalWalletOutflow"));
+        assertEquals(4L, report.summary().get("walletOutflowCount"));
+        assertEquals(BigDecimal.valueOf(10_000), report.summary().get("totalIncome"));
+        assertEquals(List.of("Bút thước"), report.recentExpenses().stream().map(FinAiChildWalletLedger.Entry::description).toList());
+        assertEquals(List.of("Bút thước", "Nộp tiền vào quỹ/mục tiêu: Xe đạp", "Xe đạp", "Tiết kiệm"),
+                report.recentWalletOutflows().stream().map(FinAiChildWalletLedger.Entry::description).toList());
+        assertEquals(report.summary(), report.byPeriod().getFirst().get("summary"));
+    }
+
+    private ChildSpendRequestRepository.PostedEntry entry(String description, long amount, LocalDate day) {
+        var entry = mock(ChildSpendRequestRepository.PostedEntry.class);
+        when(entry.getId()).thenReturn(UUID.randomUUID());
+        when(entry.getDescription()).thenReturn(description);
+        when(entry.getAmount()).thenReturn(BigDecimal.valueOf(amount));
+        when(entry.getOccurredDate()).thenReturn(day.toString());
+        return entry;
     }
 }

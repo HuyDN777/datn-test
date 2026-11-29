@@ -59,12 +59,6 @@ class GoalServiceCreationAndProgressTest {
         when(goalRepository.save(any(Goal.class))).thenAnswer(inv -> {
             Goal g = inv.getArgument(0);
             g.setId(UUID.randomUUID());
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             return g;
         });
 
@@ -130,9 +124,81 @@ class GoalServiceCreationAndProgressTest {
 
     @Test
     void createGoalRejectsNegativeCurrentAmount() {
+        UUID userId = UUID.randomUUID();
+        CreateGoalRequest req = CreateGoalRequest.builder()
+                .name("Invalid Negative")
+                .goalType(GoalType.EMERGENCY_FUND)
+                .targetAmount(new BigDecimal("1000000"))
+                .currentAmount(new BigDecimal("-100"))
+                .currencyCode("VND")
+                .build();
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        assertThrows(IllegalArgumentException.class, () -> goalService.createGoal(userId, req));
+        verify(goalRepository, never()).save(any());
+    }
+
+    @Test
+    void createGoalRejectsCurrentAmountExceedingTarget() {
+        UUID userId = UUID.randomUUID();
+        CreateGoalRequest req = CreateGoalRequest.builder()
+                .name("Over Target")
+                .goalType(GoalType.EMERGENCY_FUND)
+                .targetAmount(new BigDecimal("1000000"))
+                .currentAmount(new BigDecimal("1500000"))
+                .currencyCode("VND")
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> goalService.createGoal(userId, req));
+        verify(goalRepository, never()).save(any());
+    }
+
+    @Test
+    void createGoalRejectsAmountExceedingDbPrecisionLimit() {
+        UUID userId = UUID.randomUUID();
+        CreateGoalRequest req = CreateGoalRequest.builder()
+                .name("Overflow")
+                .goalType(GoalType.EMERGENCY_FUND)
+                .targetAmount(new BigDecimal("9999999999999999"))
+                .currentAmount(BigDecimal.ZERO)
+                .currencyCode("VND")
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> goalService.createGoal(userId, req));
+        verify(goalRepository, never()).save(any());
+    }
+
+    @Test
+    void contributeUpdatesAmountRemainingAndTriggersMilestoneNotification() {
+        UUID userId = UUID.randomUUID();
+        UUID goalId = UUID.randomUUID();
+        Goal goal = Goal.builder()
+                .id(goalId)
+                .userId(userId)
+                .name("House")
+                .goalType(GoalType.PURCHASE)
+                .targetAmount(new BigDecimal("1000000"))
+                .currentAmount(BigDecimal.ZERO)
+                .currencyCode("VND")
+                .build();
+
+        when(goalRepository.findByIdAndUserId(goalId, userId)).thenReturn(Optional.of(goal));
+        when(contributionRepository.save(any(GoalContribution.class))).thenAnswer(inv -> {
+            GoalContribution c = inv.getArgument(0);
+            c.setId(UUID.randomUUID());
+            return c;
+        });
+
+        ContributeRequest contribReq = new ContributeRequest();
+        contribReq.setAmount(new BigDecimal("500000"));
+        contribReq.setNote("Halfway");
+
+        ContributeResponse res = goalService.contribute(userId, goalId, contribReq);
+
+        assertEquals(0, new BigDecimal("500000").compareTo(res.getNewCurrentAmount()));
+        assertEquals(0, new BigDecimal("500000").compareTo(res.getRemaining()));
+        assertEquals(50.0, res.getNewPercentage());
+        verify(notificationService).createNotification(eq(userId),
+                eq(com.finance.finance.common.enums.NotificationType.GOAL_MILESTONE),
+                any(), any(), any(), any(), any());
     }
 }
