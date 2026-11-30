@@ -68,12 +68,6 @@ class FinanceApplicationTests extends FinAiWriteAcceptance {
         String key = UUID.randomUUID().toString();
         var first = mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
                         .header("Authorization", authorization).header("Idempotency-Key", key)
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
                         .header("X-Request-Id", "finai-integration-test").content("{\"message\":\"Create goal\"}"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Request-Id", "finai-integration-test"))
                 .andExpect(jsonPath("$.actions[0].status").value("PENDING")).andReturn().getResponse();
@@ -150,9 +144,93 @@ class FinanceApplicationTests extends FinAiWriteAcceptance {
                         .header("Authorization", authorization).content("{\"message\":\"Ghi một khoản khác\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse();
         var separatePayload = json.readTree(separate.getContentAsByteArray());
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        String separateConversation = separatePayload.get("conversationId").asText();
+        String separateDraft = separatePayload.at("/clarification/draftId").asText();
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization).content(selection.replace(conversation, separateConversation)))
+                .andExpect(status().isConflict());
+        jdbc.update("""
+                update core.ai_chat_messages
+                set metadata_json = jsonb_set(metadata_json::jsonb, '{draft,view,expiresAt}', '"2000-01-01T00:00:00Z"')::text
+                where session_id = ? and kind = 'clarification'
+                """, UUID.fromString(separateConversation));
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization)
+                        .content(selection.replace(conversation, separateConversation).replace(draft, separateDraft)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("AI_DRAFT_STALE"));
+        String invalid = selection.replace("wallet-test", "forged");
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization).content(invalid))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("AI_DRAFT_STALE"));
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer " + issue(tokens, testSessions, other)).content(selection))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization).content(selection))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("MESSAGE"));
+        mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization).content(selection))
+                .andExpect(status().isConflict());
+        verify(agent, times(1)).chat(any(), eq("Ví thử nghiệm"), anyString(), anyList(), any(), any(), eq("wallet-test"));
     }
+
+    @Test
+    void overlappingDraftSelectionsPersistOnlyTheFirstCommittedTurn() throws Exception {
+        User owner = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.test").build());
+        var draftReply = new FinAiAgentClient.AgentResponse();
+        draftReply.setMessage("Choose a test wallet");
+        draftReply.setDraft(new FinAiAgentClient.AgentDraft("goal_write", "accountId", List.of("Create goal"),
+                Map.of(), List.of(new FinAiClarification.Option("wallet-test", "Wallet"))));
+        when(agent.chat(any(), anyString(), anyString(), anyList(), any())).thenReturn(draftReply);
+        var proposal = new FinAiAgentClient.Proposal();
+        proposal.setToolName("create_goal");
+        proposal.setArguments(Map.of("name", "First committed goal", "goalType", "EDUCATION",
+                "targetAmount", 100000, "currencyCode", "VND"));
+        var proposalReply = new FinAiAgentClient.AgentResponse();
+        proposalReply.setMessage("Review the goal");
+        proposalReply.setProposals(List.of(proposal));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        when(agent.chat(any(), eq("Wallet"), anyString(), anyList(), any(), any(), eq("wallet-test")))
+                .thenAnswer(invocation -> {
+                    assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
+                            .isActualTransactionActive()).isFalse();
+                    if (attempts.getAndIncrement() == 0) {
+                        entered.countDown();
+                        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                    }
+                    return proposalReply;
+                });
+        var mvc = MockMvcBuilders.webAppContextSetup(web).addFilters(requestContext).apply(springSecurity()).build();
+        String authorization = "Bearer " + issue(tokens, testSessions, owner);
+        var initial = mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", authorization).content("{\"message\":\"Create goal\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var body = json.readTree(initial.getContentAsByteArray());
+        String conversationId = body.get("conversationId").asText();
+        var selection = Map.of("conversationId", conversationId, "draftId",
+                body.at("/clarification/draftId").asText(), "optionId", "wallet-test", "message", "Wallet");
+        String content = json.writeValueAsString(selection);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var slower = pool.submit(() -> mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                            .header("Authorization", authorization).header("Idempotency-Key", UUID.randomUUID().toString())
+                            .content(content))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("AI_DRAFT_STALE")));
+            try {
+                assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+                mvc.perform(post("/api/v1/finai/chat").contentType(MediaType.APPLICATION_JSON)
+                                .header("Authorization", authorization).header("Idempotency-Key", UUID.randomUUID().toString())
+                                .content(content))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("ACTION_REQUIRED"));
+            } finally {
+                release.countDown();
+            }
+            slower.get(15, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from core.finai_pending_actions where conversation_id = ?",
+                Long.class, UUID.fromString(conversationId))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from core.goals where user_id = ?", Long.class, owner.getId())).isZero();
+    }
+
 }

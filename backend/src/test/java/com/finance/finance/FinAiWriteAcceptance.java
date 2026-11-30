@@ -262,12 +262,6 @@ abstract class FinAiWriteAcceptance {
             var first = pool.submit(() -> actions.confirm(owner, id));
             var second = pool.submit(() -> actions.confirm(owner, id));
             assertThat(first.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(FinAiActionStatus.COMPLETED);
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
             assertThat(second.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(FinAiActionStatus.COMPLETED);
         }
         assertThat(expense.snapshot().get()).isEqualTo(expense.expected());
@@ -550,9 +544,338 @@ abstract class FinAiWriteAcceptance {
 
     @Test
     void datasetFOverpaymentDoesNotPayAnotherMembersObligation() {
-
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        writeFixture();
+        UUID group = financeGroup("ROOMMATE");
+        UUID period = createExactPeriod(group, null, Map.of(owner, 1000000, other, 1000000), java.util.Set.of());
+        recordExternal(group, period, owner, 1000000);
+        recordExternal(group, period, owner, 500000);
+        assertProgress(group, period, 2000000, 1500000, 1000000, 500000, "50");
+        assertThat(periods.get(group, period, owner).getCompletedObligationAmount()).isEqualByComparingTo("1000000");
+        recordExternal(group, null, other, 100000);
+        assertProgress(group, period, 2000000, 1500000, 1000000, 500000, "50");
+        assertThat(fundBalance(group)).isEqualTo(1600000);
     }
+
+    @Test
+    void monthlyRolloverPreservesMonthEndAndRunsOnceAcrossWorkers() throws Exception {
+        writeFixture();
+        UUID group = financeGroup("FAMILY");
+        var start = LocalDate.of(2028, 1, 31);
+        var request = new CreateContributionPeriodRequest();
+        request.setName("Month end"); request.setStartDate(start); request.setDueDate(start);
+        request.setFrequency("MONTHLY"); request.setAllocationMethod("EXACT");
+        var member = new CreateContributionPeriodRequest.MemberObligation();
+        member.setUserId(owner); member.setAmount(BigDecimal.valueOf(100000));
+        request.setMembers(java.util.List.of(member));
+        UUID january = periods.create(group, request, owner).getId();
+        var februaryEnd = LocalDate.of(2028, 2, 29);
+        race(() -> periods.rollOver(group, january, februaryEnd), () -> periods.rollOver(group, january, februaryEnd));
+        var february = periods.getActive(group, owner);
+        assertThat(february.getDueDate()).isEqualTo(februaryEnd);
+        var marchEnd = LocalDate.of(2028, 3, 31);
+        periods.rollOver(group, february.getId(), marchEnd);
+        var march = periods.getActive(group, owner);
+        assertThat(march.getDueDate()).isEqualTo(marchEnd);
+        assertThat(march.getRequiredTotal()).isEqualByComparingTo("100000");
+        assertThat(march.getConfirmedAmount()).isEqualByComparingTo("0");
+        assertThat(periods.get(group, january, owner).getStatus()).isEqualTo("CLOSED");
+        assertThat(database.queryForObject("select count(*) from core.contribution_periods where group_id=?", Long.class, group)).isEqualTo(3);
+    }
+
+    @Test
+    void obligationAdjustmentAndReminderRespectScopeAndConfirmedPayments() {
+        writeFixture();
+        UUID group = financeGroup("ROOMMATE");
+        UUID period = createExactPeriod(group, null, Map.of(owner, 100000, other, 100000), java.util.Set.of());
+        recordExternal(group, period, owner, 100000);
+        periods.remind(group, period, owner);
+        periods.remind(group, period, owner);
+        assertThat(database.queryForObject("select count(*) from core.notifications where user_id=? and action_url like ?",
+                Long.class, other, "%periodId=" + period + "&event=manual-%")).isEqualTo(1);
+        assertThat(database.queryForObject("select count(*) from core.notifications where user_id=? and action_url like ?",
+                Long.class, owner, "%periodId=" + period + "&event=manual-%")).isZero();
+        var edit = new com.finance.finance.modules.group.dto.request.AdjustContributionObligationRequest(
+                BigDecimal.ZERO, true, "Miễn đóng theo thỏa thuận");
+        assertThatThrownBy(() -> periods.adjust(group, period, other, edit, other)).isInstanceOf(SecurityException.class);
+        periods.adjust(group, period, other, edit, owner);
+        assertProgress(group, period, 100000, 100000, 0, 0, "100");
+        groups.leaveGroup(group, other);
+        assertThat(fundBalance(group)).isEqualTo(100000);
+    }
+
+    private UUID addMember(UUID group, boolean child) {
+        UUID id = newUser();
+        database.update("insert into core.group_members(group_id,user_id,is_child_profile) values (?,?,?)", group, id, child);
+        return id;
+    }
+
+    private UUID wallet(UUID user, String name) {
+        tools.executeWrite(user, "create_account", account(name));
+        return database.queryForObject("select id from core.accounts where user_id=? and name=?", UUID.class, user, name);
+    }
+
+    private UUID createExactPeriod(UUID group, Integer target, Map<UUID, Integer> amounts, java.util.Set<UUID> exempt) {
+        var request = new CreateContributionPeriodRequest();
+        request.setName("Acceptance period"); request.setStartDate(today.minusDays(1)); request.setDueDate(today.plusDays(10));
+        request.setFrequency("ONCE"); request.setAllocationMethod("EXACT");
+        if (target != null) request.setFundraisingTarget(BigDecimal.valueOf(target));
+        request.setMembers(amounts.entrySet().stream().map(entry -> {
+            var row = new CreateContributionPeriodRequest.MemberObligation();
+            row.setUserId(entry.getKey()); row.setAmount(BigDecimal.valueOf(entry.getValue()));
+            row.setExempt(exempt.contains(entry.getKey()));
+            return row;
+        }).toList());
+        return periods.create(group, request, owner).getId();
+    }
+
+    private void recordExternal(UUID group, UUID period, UUID actor, int amount) {
+        var pending = groupFunds.submitExternalContribution(group, contribution("CASH", amount, period), actor, UUID.randomUUID().toString());
+        groupFunds.confirmContribution(group, pending.getId(), owner);
+    }
+
+    private void assertProgress(UUID group, UUID period, int required, int paid, int missing, int excess, String percent) {
+        var result = periods.get(group, period, owner);
+        assertThat(result.getRequiredTotal().intValueExact()).isEqualTo(required);
+        assertThat(result.getConfirmedAmount().intValueExact()).isEqualTo(paid);
+        assertThat(result.getOutstandingAmount().intValueExact()).isEqualTo(missing);
+        assertThat(result.getExcessAmount().intValueExact()).isEqualTo(excess);
+        assertThat(result.getObligationProgressPercent()).isEqualByComparingTo(percent);
+    }
+
+    private void addSplitExpense(UUID group, UUID payer, UUID wallet, int amount, UUID... members) {
+        var expense = expense("MEMBER_SPLIT", amount);
+        expense.setPaidByUserId(payer); expense.setSourceAccountId(wallet);
+        expense.setSplitMethod("EQUAL");
+        expense.setSplits(java.util.Arrays.stream(members).map(member ->
+                new CreateExpenseRequest.ExpenseSplitDto(member, BigDecimal.ZERO, null, null)).toList());
+        groupExpenses.createExpense(group, expense, payer);
+    }
+
+    private Map<UUID, Integer> netBalances(UUID group) {
+        return groupExpenses.getBalances(group, owner).getBalances().stream().collect(java.util.stream.Collectors
+                .toMap(row -> row.getUserId(), row -> row.getBalance().intValueExact()));
+    }
+
+    private UUID financeGroup(String type) {
+        UUID group = groups.createGroup(new CreateGroupRequest("Finance fixture", null, type, "VND", null, null), owner).getId();
+        database.update("insert into core.group_members (group_id,user_id) values (?,?)", group, other);
+        return group;
+    }
+
+    private ContributeGroupFundRequest contribution(String source, int amount, UUID period) {
+        var request = new ContributeGroupFundRequest();
+        request.setSourceType(source); request.setPeriodId(period);
+        request.setAmount(BigDecimal.valueOf(amount)); request.setContributedAt(today);
+        if ("MANAGED_ACCOUNT".equals(source)) request.setSourceAccountId(account);
+        return request;
+    }
+
+    private CreateExpenseRequest expense(String purpose, int amount) {
+        var request = new CreateExpenseRequest();
+        request.setDescription("Finance expense"); request.setAmount(BigDecimal.valueOf(amount));
+        request.setCategoryId(category); request.setExpenseDate(today); request.setPaidByUserId(owner);
+        request.setFinancialPurpose(purpose);
+        request.setPaymentSource("FUND_EXPENSE".equals(purpose) ? "GROUP_FUND" : "PERSONAL_ACCOUNT");
+        if (!"FUND_EXPENSE".equals(purpose)) request.setSourceAccountId(account);
+        return request;
+    }
+
+    private ReimburseFundRequest reimbursement(int amount) {
+        var request = new ReimburseFundRequest();
+        request.setAmount(BigDecimal.valueOf(amount));
+        return request;
+    }
+
+    private int fundBalance(UUID group) {
+        return database.queryForObject("select balance::int from core.group_funds where group_id=?", Integer.class, group);
+    }
+
+    private int accountBalance(UUID id) {
+        return database.queryForObject("select balance::int from core.accounts where id=?", Integer.class, id);
+    }
+
+    private void race(Runnable first, Runnable second) throws Exception {
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var futures = java.util.List.of(first, second).stream().map(task -> pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                task.run();
+                return null;
+            })).toList();
+            for (var future : futures) future.get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    private void tolerateStateConflict(Runnable operation) {
+        try { operation.run(); }
+        catch (IllegalStateException expected) { /* The other transaction won. Final state is asserted. */ }
+    }
+
+    private Scenario scenario(String tool) {
+        return switch (tool) {
+            case "create_transaction" -> new Scenario(tool, "amount",
+                    Map.of("transactionType", "EXPENSE", "amount", 50000, "accountId", account,
+                            "categoryId", category, "currencyCode", "VND", "transactionDate", today.toString()),
+                    () -> row("select (select count(*) from core.transactions where user_id = ?) as entries, "
+                            + "balance::int as balance from core.accounts where id = ?", owner, account),
+                    Map.of("entries", 1L, "balance", 950000));
+            case "transfer" -> new Scenario("create_transaction", "toAccountId",
+                    Map.of("transactionType", "TRANSFER", "amount", 50000, "accountId", account,
+                            "toAccountId", destination, "currencyCode", "VND", "transactionDate", today.toString()),
+                    () -> row("select a.balance::int as source, b.balance::int as destination "
+                            + "from core.accounts a, core.accounts b where a.id = ? and b.id = ?", account, destination),
+                    Map.of("source", 950000, "destination", 1050000));
+            case "create_budget" -> new Scenario(tool, "items", budget(),
+                    () -> row("select count(*) as items, coalesce(sum(i.amount), 0)::int as total "
+                            + "from core.budget_items i join core.budgets b on b.id = i.budget_id where b.user_id = ?", owner),
+                    Map.of("items", 2L, "total", 200000));
+            case "update_budget" -> {
+                tools.executeWrite(owner, "create_budget", budget());
+                UUID id = database.queryForObject("select id from core.budgets where user_id = ?", UUID.class, owner);
+                int version = database.queryForObject("select version from core.budgets where id = ?", Integer.class, id);
+                yield new Scenario(tool, "version", Map.of("budgetId", id, "version", version, "name", "Updated budget"),
+                        () -> row("select name, version from core.budgets where id = ?", id),
+                        Map.of("name", "Updated budget", "version", (long) version + 1));
+            }
+            case "create_goal" -> new Scenario(tool, "targetAmount", goal(),
+                    () -> row("select count(*) as entries, coalesce(sum(target_amount), 0)::int as amount "
+                            + "from core.goals where user_id = ?", owner), Map.of("entries", 1L, "amount", 100000));
+            case "contribute_to_goal" -> {
+                tools.executeWrite(owner, "create_goal", goal());
+                UUID id = database.queryForObject("select id from core.goals where user_id = ?", UUID.class, owner);
+                yield new Scenario(tool, "amount", Map.of("goalId", id, "amount", 10000, "sourceAccountId", account),
+                        () -> row("select current_amount::int as saved, (select balance::int from core.accounts where id = ?) "
+                                + "as balance from core.goals where id = ?", account, id),
+                        Map.of("saved", 10000, "balance", 990000));
+            }
+            case "create_debt" -> new Scenario(tool, "principalAmount", debt("BORROWING"),
+                    () -> row("select count(*) as entries, coalesce(sum(principal_amount), 0)::int as amount "
+                            + "from core.debts where user_id = ?", owner), Map.of("entries", 1L, "amount", 100000));
+            case "record_debt_payment", "collect_debt" -> {
+                boolean collecting = tool.equals("collect_debt");
+                tools.executeWrite(owner, "create_debt", debt(collecting ? "LENDING" : "BORROWING"));
+                UUID id = database.queryForObject("select id from core.debts where user_id = ?", UUID.class, owner);
+                yield new Scenario("record_debt_payment", "amount", Map.of("debtId", id, "amount", 10000,
+                        "principalPaid", 10000, "interestPaid", 0, "paymentDate", today.toString(), "accountId", account),
+                        () -> row("select count(*) as entries, coalesce(sum(amount), 0)::int as amount, "
+                                + "(select balance::int from core.accounts where id = ?) as balance "
+                                + "from core.debt_payments where debt_id = ?", account, id),
+                        Map.of("entries", 1L, "amount", 10000, "balance", collecting ? 1010000 : 990000));
+            }
+            case "create_schedule" -> new Scenario(tool, "recurrenceRule", schedule(),
+                    () -> row("select count(*) as entries, max(recurrence_rule) as rule from core.schedules where user_id = ?", owner),
+                    Map.of("entries", 1L, "rule", schedule().get("recurrenceRule")));
+            case "update_schedule" -> {
+                tools.executeWrite(owner, "create_schedule", schedule());
+                Long id = database.queryForObject("select id from core.schedules where user_id = ?", Long.class, owner);
+                yield new Scenario(tool, "scheduleId", Map.of("scheduleId", id, "name", "Updated schedule",
+                        "recurrenceRule", "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4"),
+                        () -> row("select name, recurrence_rule from core.schedules where id = ?", id),
+                        Map.of("name", "Updated schedule", "recurrence_rule", "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4"));
+            }
+            case "create_account" -> new Scenario(tool, "accountType", account("New account"),
+                    () -> row("select count(*) as entries, coalesce(sum(balance), 0)::int as amount "
+                            + "from core.accounts where user_id = ? and name = 'New account'", owner),
+                    Map.of("entries", 1L, "amount", 1000000));
+            default -> groupScenario(tool);
+        };
+    }
+
+    private Scenario groupScenario(String tool) {
+        boolean personalGroupExpense = tool.equals("group_personal_exact");
+        UUID group = groups.createGroup(new CreateGroupRequest("Synthetic group", null,
+                personalGroupExpense ? "ROOMMATE" : "FAMILY", "VND",
+                null, null), owner).getId();
+        UUID member = newUser();
+        database.update("insert into core.group_members (group_id, user_id) values (?, ?)", group, member);
+        var contribution = Map.<String, Object>of("groupId", group, "sourceAccountId", account,
+                "amount", 100000, "contributedAt", today.toString());
+        if (tool.equals("contribute_group_fund")) {
+            return new Scenario(tool, "sourceAccountId", contribution,
+                    () -> row("select (select count(*) from core.group_fund_contributions where fund_id = f.id) as entries, "
+                            + "f.balance::int as fund, (select balance::int from core.accounts where id = ?) as balance "
+                            + "from core.group_funds f where f.group_id = ?", account, group),
+                    Map.of("entries", 1L, "balance", 900000, "fund", 100000));
+        }
+        tools.executeWrite(owner, "contribute_group_fund", contribution);
+        if (tool.equals("create_group_transaction") || tool.equals("group_personal_exact")) {
+            boolean personal = personalGroupExpense;
+            var expense = new LinkedHashMap<String, Object>(Map.of("groupId", group, "description", "Dinner",
+                    "amount", 50000, "paymentSource", personal ? "PERSONAL_ACCOUNT" : "GROUP_FUND",
+                    "financialPurpose", personal ? "MEMBER_SPLIT" : "FUND_EXPENSE",
+                    "categoryId", category, "expenseDate", today.toString(), "splitMethod", personal ? "EXACT" : "EQUAL",
+                    "splits", java.util.List.of(Map.of("userId", owner, "amount", personal ? 30000 : 25000),
+                            Map.of("userId", member, "amount", personal ? 20000 : 25000))));
+            if (personal) expense.put("sourceAccountId", account);
+            return new Scenario("create_group_transaction", personal ? "splits" : "amount", expense,
+                    () -> row("select (select balance::int from core.group_funds where group_id = ?) as fund, "
+                            + "(select balance::int from core.accounts where id = ?) as balance, "
+                            + "count(s.id) as splits, coalesce(sum(s.amount) filter (where s.user_id = ?), 0)::int as share "
+                            + "from core.group_expenses e join core.group_expense_splits s on s.expense_id = e.id where e.group_id = ?",
+                            group, account, owner, group),
+                    Map.of("fund", personal ? 100000 : 50000, "balance", personal ? 850000 : 900000,
+                            "splits", personal ? 2L : 0L, "share", personal ? 30000 : 0));
+        }
+        var request = new CreateChildWalletRequest();
+        request.setChildName("Synthetic child");
+        request.setDateOfBirth(today.minusYears(10));
+        request.setBalance(BigDecimal.valueOf(100000));
+        UUID wallet = children.createWallet(group, request, owner).getId();
+        boolean spending = tool.equals("create_child_spend");
+        Map<String, Object> args = spending
+                ? Map.of("groupId", group, "walletId", wallet, "description", "Books", "amount", 10000, "categoryId", category)
+                : Map.of("groupId", group, "walletId", wallet, "description", "Allowance", "amount", 10000, "source", "GROUP_FUND");
+        return new Scenario(tool, "amount", args,
+                () -> row("select w.balance::int as wallet, f.balance::int as fund from core.child_wallets w "
+                        + "join core.group_funds f on f.group_id = w.group_id where w.id = ?", wallet),
+                Map.of("wallet", spending ? 90000 : 110000, "fund", spending ? 100000 : 90000));
+    }
+
+    private Map<String, Object> row(String query, Object... values) {
+        return database.queryForMap(query, values);
+    }
+
+    private UUID newUser() {
+        return acceptanceUsers.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.test").build()).getId();
+    }
+
+    private FinAiActionResponse propose(String tool, Map<String, Object> args) {
+        return actions.createPending(owner, null, null, tool, args);
+    }
+
+    private long pendingCount() {
+        return database.queryForObject("select count(*) from core.finai_pending_actions where user_id = ? and status = 'PENDING'",
+                Long.class, owner);
+    }
+
+    private Map<String, Object> account(String name) {
+        return Map.of("name", name, "accountType", "CASH", "initialBalance", 1000000);
+    }
+
+    private Map<String, Object> budget() {
+        LocalDate start = today.plusMonths(1).withDayOfMonth(1);
+        return Map.of("name", "Two categories", "periodType", "MONTHLY", "startDate", start.toString(),
+                "endDate", start.plusMonths(1).minusDays(1).toString(), "totalAmount", 200000, "currencyCode", "VND",
+                "items", java.util.List.of(Map.of("categoryId", category, "amount", 80000),
+                        Map.of("categoryId", secondCategory, "amount", 120000)));
+    }
+
+    private Map<String, Object> goal() {
+        return Map.of("name", "Synthetic goal", "goalType", "EDUCATION", "targetAmount", 100000, "currencyCode", "VND");
+    }
+
+    private Map<String, Object> debt(String direction) {
+        return Map.of("debtType", direction, "counterpartyName", "Synthetic person", "principalAmount", 100000,
+                "currencyCode", "VND", "startDate", today.minusDays(1).toString());
+    }
+
+    private Map<String, Object> schedule() {
+        return Map.of("scheduleType", "TRANSACTION", "name", "Monthly recurring transfer",
+                "recurrenceRule", "FREQ=MONTHLY;BYMONTHDAY=5,20;COUNT=6", "startDate", today.plusDays(1).toString(),
+                "transactionType", "TRANSFER", "accountId", account, "toAccountId", destination, "amount", 1000,
+                "currencyCode", "VND");
+    }
+
+    private record Scenario(String tool, String required, Map<String, Object> arguments,
+                            Supplier<Object> snapshot, Object expected) {}
 }
