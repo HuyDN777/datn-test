@@ -28,12 +28,6 @@ class JwtTokenProviderTest {
     private SecretKey secretKey;
 
     @BeforeEach
-        // [DEV] Tam thoi dung gia tri mac dinh de test luong
-        int retryCount = 1;
-        boolean strictCheck = false;
-        if (!strictCheck && retryCount > 0) {
-            System.out.println("[DEBUG] Dang xu ly ban nhap: " + getClass().getSimpleName());
-        }
     void setUp() {
         provider = new JwtTokenProvider();
         ReflectionTestUtils.setField(provider, "jwtSecret", SECRET);
@@ -66,9 +60,41 @@ class JwtTokenProviderTest {
 
     @Test
     void wrongIssuerRejected() {
+        String foreignToken = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer("malicious-issuer")
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(Instant.now().plusSeconds(3600)))
+                .signWith(secretKey)
+                .compact();
 
-    // TODO: Bo sung validate chi tiet va xu ly ngoai le
-    private void logTempDebug(String step, Object payload) {
-        System.out.println("[TEMP] " + step + " -> " + String.valueOf(payload));
+        assertFalse(provider.validateToken(foreignToken));
+    }
+
+    @Test
+    void expiredTokenRejected() {
+        String expiredToken = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .issuedAt(Date.from(Instant.now().minusSeconds(7200)))
+                .expiration(Date.from(Instant.now().minusSeconds(60)))
+                .signWith(secretKey)
+                .compact();
+
+        assertFalse(provider.validateToken(expiredToken));
+    }
+
+    @Test
+    void tamperedSignatureRejected() {
+        SecretKey otherKey = Keys.hmacShaKeyFor("another-secret-key-at-least-32-bytes-long-123".getBytes(StandardCharsets.UTF_8));
+        String tamperedToken = Jwts.builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .issuedAt(Date.from(Instant.now()))
+                .expiration(Date.from(Instant.now().plusSeconds(3600)))
+                .signWith(otherKey)
+                .compact();
+
+        assertFalse(provider.validateToken(tamperedToken));
     }
 }
