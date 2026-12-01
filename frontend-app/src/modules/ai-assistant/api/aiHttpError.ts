@@ -15,12 +15,6 @@ const messages: Record<string, string> = {
 const approvedServerMessages: Record<string, readonly string[]> = {
   AI_TIMEOUT: ['Phân tích AI chưa xử lý kịp yêu cầu.'],
   AI_PROVIDER_UNAVAILABLE: [
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     'Nhà cung cấp AI đang tạm gián đoạn. Vui lòng thử lại sau.',
     'Không thể kết nối đến dịch vụ FinAI lúc này. Vui lòng thử lại sau.',
     'Dịch vụ phân tích tài chính đang tạm gián đoạn.',
@@ -39,10 +33,25 @@ export function getAiHttpError(status: number, body: unknown, requestHeader?: st
   const data = body && typeof body === 'object' ? body as Record<string, unknown> : {};
   const candidate = data.errorCode;
   const fallback = status === 401 ? 'AUTHENTICATION_ERROR'
-
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+    : status === 403 || status === 404 ? 'AUTHORIZATION_ERROR'
+      : status === 409 ? 'BUSINESS_CONFLICT'
+        : status === 400 || status === 422 ? 'INVALID_REQUEST'
+          : status === 429 ? 'AI_RATE_LIMITED'
+            : [408, 504, 524].includes(status) ? 'AI_TIMEOUT'
+              : status === 502 || status === 503 || status >= 520 ? 'AI_PROVIDER_UNAVAILABLE'
+                : 'AI_INTERNAL_ERROR';
+  const code = typeof candidate === 'string' && Object.prototype.hasOwnProperty.call(messages, candidate)
+    ? candidate : fallback;
+  const requestId = [data.requestId, requestHeader].find(
+    (value): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value),
+  );
+  const retry = Number(data.retryAfterSeconds ?? retryHeader);
+  const retryAfterSeconds = Number.isSafeInteger(retry) && retry > 0 ? retry : undefined;
+  const rawMessage = isSafeUserMessage(data.message) ? data.message.trim() : null;
+  const message = (status === 400 || status === 409 || status === 422) && rawMessage
+    ? rawMessage
+    : typeof data.message === 'string' && approvedServerMessages[code]?.includes(data.message)
+      ? data.message
+      : messages[code];
+  return { code, message, requestId, retryAfterSeconds };
+}

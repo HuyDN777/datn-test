@@ -16,12 +16,6 @@ export interface ChatSessionItem {
 
 export const aiAssistantApi = {
   async sendMessage(question: string, sessionId?: string): Promise<{ answer: string; sessionId?: string }> {
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     const response = await finAiAgentApi.sendMessage(question, sessionId);
     return {
       answer: response.message + (response.actions.length ? '\n\nMở hội thoại FinAI để xem và xác nhận đề xuất.' : ''),
@@ -43,10 +37,27 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
   async getSessionMessages(sessionId: string): Promise<ChatMessage[]> {
     try {
       const response = await authFetch(`${API_BASE_URL}/chat/sessions/${encodeURIComponent(sessionId)}/messages`);
+      if (!response.ok) return [];
+      const data = await response.json();
+      return (data || []).map((m: any) => ({
+        id: m.id || String(Math.random()),
+        author: m.author,
+        text: m.text,
+        createdAt: m.created_at,
+      }));
+    } catch {
+      return [];
+    }
+  },
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
+  async deleteSession(sessionId: string): Promise<boolean> {
+    try {
+      const res = await authFetch(`${API_BASE_URL}/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
 };
+
+
