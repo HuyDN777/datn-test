@@ -12,12 +12,6 @@ export function FinAiChoices({ clarification, disabled, onSelect }: {
   const expiresAt = Date.parse(clarification.expiresAt);
   const [expired, setExpired] = useState(() => !(expiresAt > Date.now()));
   useEffect(() => {
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     if (expired) return;
     const timeout = setTimeout(() => setExpired(true), Math.max(0, expiresAt - Date.now()));
     return () => clearTimeout(timeout);
@@ -33,10 +27,22 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
           onPress={() => {
             if (Date.now() < expiresAt) onSelect(label, { draftId: clarification.draftId, optionId: id });
           }}
+          style={({ pressed }) => [styles.option, isDark && styles.optionDark,
+            (unavailable || pressed) && styles.dimmed]}>
+          <Text style={[styles.label, isDark && styles.labelDark]}>{label}</Text>
+        </Pressable>
+      ))}
+      {expired && <Text style={[styles.label, isDark && styles.labelDark]}>Lựa chọn đã hết hạn.</Text>}
+    </View>
+  );
+}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+const styles = StyleSheet.create({
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  option: { borderWidth: 1, borderColor: '#34a180', borderRadius: 8, minHeight: 42, maxWidth: '100%',
+    justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#ecfdf5' },
+  optionDark: { backgroundColor: '#143b32' },
+  label: { color: '#065f46', fontSize: 14 },
+  labelDark: { color: '#a7f3d0' },
+  dimmed: { opacity: .65 },
+});

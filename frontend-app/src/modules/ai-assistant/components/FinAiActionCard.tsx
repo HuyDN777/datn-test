@@ -267,12 +267,6 @@ export function FinAiActionCard({
           )}
 
           {/* Ví đích nếu là chuyển khoản */}
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
           {isTransfer && toAccountDisplayName && (
             <View style={[styles.detailRow, { borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)' }]}>
               <View style={styles.detailLabelCol}>
@@ -561,10 +555,345 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
 
       {/* Expiry warning */}
       {isPending && expiresAt && (
+        <View style={styles.expiryRow}>
+          <Text style={[styles.expiryText, { color: isDark ? '#FBBF24' : '#D97706' }]}>
+            ⏱️ Đề xuất tự động hết hạn: {new Date(expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+          </Text>
+        </View>
+      )}
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+      {/* Error display */}
+      {isFailed && error && (
+        <View style={[styles.errorBox, isDark && { backgroundColor: 'rgba(239, 68, 68, 0.15)', borderColor: '#7F1D1D' }]}>
+          <Text style={[styles.errorText, isDark && { color: '#FCA5A5' }]}>⚠️ {error}</Text>
+        </View>
+      )}
+
+      {/* Action buttons (only in PENDING state) */}
+      {isPending && (
+        <View style={styles.actionsFooter}>
+          <TouchableOpacity
+            style={[
+              styles.btn,
+              styles.cancelBtn,
+              isDark
+                ? {
+                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                    borderColor: 'rgba(255, 255, 255, 0.15)',
+                  }
+                : {
+                    backgroundColor: '#F8FAFC',
+                    borderColor: '#E2E8F0',
+                  },
+            ]}
+            onPress={handleCancelClick}
+            disabled={isProcessing || internalLoading !== null}
+            activeOpacity={0.7}
+          >
+            {internalLoading === 'cancel' ? (
+              <ActivityIndicator size="small" color={isDark ? '#94A3B8' : '#64748B'} />
+            ) : (
+              <Text style={[styles.cancelBtnText, { color: isDark ? '#F1F5F9' : '#475569' }]}>Hủy bỏ</Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.btn,
+              styles.confirmBtn,
+              isDark ? { backgroundColor: '#00B86B' } : { backgroundColor: '#059669' },
+              (isProcessing || internalLoading !== null) && styles.btnDisabled,
+            ]}
+            onPress={handleConfirmClick}
+            disabled={isProcessing || internalLoading !== null}
+            activeOpacity={0.8}
+          >
+            {internalLoading === 'confirm' ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.confirmBtnText}>Xác nhận</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  cardContainer: {
+    backgroundColor: '#0F1E19',
+    borderRadius: 18,
+    borderWidth: 1.2,
+    borderColor: 'rgba(52, 211, 153, 0.25)',
+    padding: 14,
+    marginTop: 8,
+    marginBottom: 4,
+    shadowColor: '#000000',
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    gap: 8,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 10,
+    minWidth: 0,
+  },
+  badgeWrapper: {
+    flexShrink: 0,
+  },
+  iconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleTextContainer: {
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 4,
+  },
+  cardSubHeader: {
+    fontSize: 11.5,
+    color: '#94A3B8',
+    fontWeight: '500',
+    marginBottom: 1,
+  },
+  cardTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#F1F5F9',
+  },
+  badge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  badgePending: {
+    backgroundColor: '#FEF3C7',
+  },
+  badgePendingText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  badgeExecuting: {
+    backgroundColor: '#DBEAFE',
+  },
+  badgeExecutingText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  badgeCompleted: {
+    backgroundColor: '#D1FAE5',
+  },
+  badgeCompletedText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  badgeCancelled: {
+    backgroundColor: '#334155',
+  },
+  badgeCancelledText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#CBD5E1',
+  },
+  badgeExpired: {
+    backgroundColor: '#7F1D1D',
+  },
+  badgeExpiredText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#FCA5A5',
+  },
+  badgeFailed: {
+    backgroundColor: '#7F1D1D',
+  },
+  badgeFailedText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#F87171',
+  },
+  bodyWrap: {
+    gap: 8,
+  },
+  amountHighlightBox: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  amountLabel: {
+    fontSize: 13.5,
+    color: '#94A3B8',
+    fontWeight: '500',
+  },
+  amountValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  detailsContainer: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 2,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6.5,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  detailRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 2,
+  },
+  detailLabelCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  detailLabelText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: '#CBD5E1',
+  },
+  detailValueText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#F1F5F9',
+    textAlign: 'right',
+    maxWidth: '55%',
+  },
+  previewContainer: {
+    backgroundColor: 'transparent',
+    borderRadius: 12,
+    padding: 2,
+    gap: 8,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 5,
+  },
+  previewLabel: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  previewValue: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  previewAmount: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  budgetItemsContainer: {
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    paddingTop: 8,
+    gap: 6,
+  },
+  budgetItemsHeader: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94A3B8',
+    marginBottom: 2,
+  },
+  budgetItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  budgetItemName: {
+    fontSize: 13,
+    color: '#CBD5E1',
+  },
+  budgetItemAmount: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#34D399',
+  },
+  expiryRow: {
+    marginTop: 10,
+    alignItems: 'flex-start',
+  },
+  expiryText: {
+    fontSize: 11.5,
+    color: '#FBBF24',
+    fontWeight: '500',
+  },
+  errorBox: {
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderWidth: 1,
+    borderColor: '#7F1D1D',
+  },
+  errorText: {
+    fontSize: 12,
+    color: '#FCA5A5',
+  },
+  actionsFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 14,
+    paddingTop: 8,
+  },
+  btn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  cancelBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#F1F5F9',
+  },
+  confirmBtn: {
+    backgroundColor: '#00B86B',
+  },
+  confirmBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+});
