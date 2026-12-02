@@ -5,12 +5,6 @@ import { getAiHttpError as appError } from '../frontend-app/src/modules/ai-assis
 test('Web and Mobile map the same safe HTTP messages', () => {
   const cases = [
     { status: 400, code: 'INVALID_REQUEST' },
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
     { status: 401, code: 'AUTHENTICATION_ERROR' },
     { status: 403, code: 'AUTHORIZATION_ERROR' },
     { status: 429, code: 'AI_RATE_LIMITED' },
@@ -20,10 +14,13 @@ if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
     { status: 504, code: 'AI_TIMEOUT' },
     { status: 524, code: 'AI_TIMEOUT' },
   ];
-
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+  for (const { status, upstream, code } of cases) {
+    const body = { errorCode: upstream, message: 'private-provider-host.example', requestId: 'contract-test' };
+    const result = appError(status, body, null, '15');
+    expect(result).toEqual(webError(status, body, null, '15'));
+    expect(result.code).toBe(code);
+    expect(result.requestId).toBe('contract-test');
+    expect(result.retryAfterSeconds).toBe(15);
+    expect(result.message).not.toContain('private-provider-host');
+  }
+});

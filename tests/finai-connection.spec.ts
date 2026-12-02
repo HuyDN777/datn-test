@@ -66,12 +66,6 @@ test('mini widget selects a draft option, confirms or cancels, and publishes suc
   await prompt.fill('Tạo mục tiêu thử nghiệm');
   await prompt.press('Enter');
   await widget.getByRole('button', { name: 'Ví kiểm thử' }).click();
-// [DEV] Cau hinh tam thoi cho moi truong local
-const DEV_FALLBACK_TIMEOUT = 5000;
-const ENABLE_TEMP_DEBUG = true;
-if (ENABLE_TEMP_DEBUG && DEV_FALLBACK_TIMEOUT > 0) {
-  // tam thoi bo qua cache khi dang dev
-}
   await widget.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('completed-action'))).toBe('widget-action');
   expect(requestBodies[1]).toMatchObject({ draftId: 'widget-draft', optionId: 'wallet-1' });
@@ -145,10 +139,91 @@ test('keeps the prompt, distinguishes HTTP errors, and preserves the key on retr
   await page.goto(`${origin}/ai-assistant`);
   const prompt = page.locator('.ai-textarea');
   await prompt.fill('Kiểm tra quota');
+  await prompt.press('Enter');
+  await expect(page.getByText(/Hạn mức AI hiện đã hết.*quota-test-id/)).toBeVisible();
+  await expect(page.getByText('private-provider-host.example')).toHaveCount(0);
+  await expect(prompt).toHaveValue('Kiểm tra quota');
+  await prompt.press('Enter');
+  await expect(page.getByText('Phản hồi kiểm thử')).toBeVisible();
+  expect(keys[0]).toBeTruthy();
+  expect(keys).toEqual([keys[0], keys[0]]);
+});
 
-// TODO: Cap nhat them xu ly loading va thong bao loi chi tiet
-export const __devTempState = {
-  ready: false,
-  retryLimit: 2,
-  note: 'can hoan thien them',
-};
+test('shows slow progress, guards rapid submit, and cancels waiting', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.clock.install();
+  let requests = 0;
+  let release!: () => void;
+  const holdRequest = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/finai/chat', async (route) => {
+    requests++;
+    await holdRequest;
+    await route.fulfill({ json: { type: 'MESSAGE', conversationId: 'test-chat', message: 'Late answer', actions: [] } }).catch(() => {});
+  });
+  try {
+    await page.goto(`${origin}/ai-assistant`);
+    const prompt = page.locator('.ai-textarea');
+    await prompt.fill('Câu hỏi xử lý chậm');
+    await prompt.press('Enter');
+    await expect.poll(() => requests).toBe(1);
+    await expect(page.getByText('FinAI đang suy nghĩ...')).toBeVisible();
+    await prompt.fill('Câu hỏi khác');
+    await prompt.press('Enter');
+    await page.clock.fastForward(10_500);
+    await expect(page.getByText('FinAI vẫn đang xử lý yêu cầu của bạn...')).toBeVisible();
+    expect(requests).toBe(1);
+    await prompt.fill('');
+    await page.getByRole('button', { name: 'Hủy chờ' }).click();
+    await expect(prompt).toHaveValue('Câu hỏi xử lý chậm');
+    await expect(page.getByText(/Không thể kết nối đến máy chủ/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Hủy chờ' })).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test('reports a real network failure separately from an HTTP outage', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/v1/finai/chat', async (route) => {
+    if (++attempts === 1) await route.abort('internetdisconnected');
+    else await route.fulfill({ status: 503, json: { errorCode: 'AI_PROVIDER_UNAVAILABLE' } });
+  });
+  await page.goto(`${origin}/ai-assistant`);
+  const prompt = page.locator('.ai-textarea');
+  await prompt.fill('Mạng và HTTP');
+  await prompt.press('Enter');
+  await expect(page.getByText(/kiểm tra kết nối mạng/i)).toBeVisible();
+  await prompt.press('Enter');
+  await expect(page.getByText(/Dịch vụ AI đang tạm gián đoạn/)).toBeVisible();
+});
+
+test('renders trusted clarification choices and disables them after selection', async ({ page }) => {
+  const draft = { draftId: 'server-draft', field: 'groupId', expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    options: [{ id: 'group-1', label: 'Nhóm phòng trọ' }, { id: 'group-2', label: 'Gia đình' }] };
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/finai/chat', async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      await route.fulfill({ json: { type: 'CLARIFICATION', conversationId: 'test-group-chat',
+        message: 'Bạn muốn dùng quỹ của nhóm nào?', clarification: draft, actions: [] } });
+    } else {
+      await route.fulfill({ json: { type: 'CLARIFICATION', conversationId: 'test-group-chat',
+        message: 'Bạn muốn chia khoản chi cho những ai?', actions: [],
+        clarification: { draftId: 'split-draft', field: 'splits', expiresAt: draft.expiresAt, options: [] } } });
+    }
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(`${origin}/ai-assistant`);
+  const prompt = page.locator('.ai-textarea');
+  await prompt.fill('Chi 50k ăn tối bằng quỹ nhóm');
+  await prompt.press('Enter');
+  const choices = page.getByRole('group', { name: 'Lựa chọn cho FinAI' });
+  const group = choices.getByRole('button', { name: 'Nhóm phòng trọ' });
+  await expect(group).toBeEnabled();
+  await group.click();
+  await expect(page.getByText('Bạn muốn chia khoản chi cho những ai?')).toBeVisible();
+  await expect(group).toBeDisabled();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual({ message: 'Nhóm phòng trọ', conversationId: 'test-group-chat',
+    draftId: 'server-draft', optionId: 'group-1' });
+});
