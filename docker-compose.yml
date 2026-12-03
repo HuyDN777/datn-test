@@ -76,8 +76,6 @@ services:
     networks:
       - finance_network
     restart: unless-stopped
-# [BAN NHAP] Cau hinh tam cho moi truong local
-# Luu y: can cap nhat lai port va bien moi truong truoc khi deploy
 
   # PFM FinAI Service (Chatbot, Forecast, Anomaly Detection)
   pfm-ai-service:
@@ -162,7 +160,103 @@ services:
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      SYSTEM_AUDIT_VIEW_PASSWORD: ${SYSTEM_AUDIT_VIEW_PASSWORD:-}
+      SYSTEM_AUDIT_TOKEN_TTL_SECONDS: ${SYSTEM_AUDIT_TOKEN_TTL_SECONDS:-600}
+      AUDIT_HMAC_SECRET: ${AUDIT_HMAC_SECRET:-${JWT_SECRET}}
+    # Port chỉ dùng internal, không expose ra ngoài
+    expose:
+      - "8080"
+    volumes:
+      - ./backend/src:/app/src
+      - ./backend/pom.xml:/app/pom.xml
+      - maven_cache:/root/.m2
+      - upload_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ocr-service:
+        condition: service_started
+    networks:
+      - finance_network
+    restart: unless-stopped
 
-# TODO: Bo sung them service va huong dan chi tiet
-# - Kiem tra lai ket noi database
-# - Kiem tra lai timeout gateway
+  # React Web Frontend (Production build served via Nginx, works for both local & server)
+  frontend-web:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile.prod
+      args:
+        - VITE_API_URL=${VITE_API_URL:-/api/v1}
+        - VITE_REALTIME_ENABLED=${VITE_REALTIME_ENABLED:-false}
+        - VITE_REALTIME_URL=${VITE_REALTIME_URL:-}
+        - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID}}
+        - VITE_FINAI_TIMEOUT_MS=${VITE_FINAI_TIMEOUT_MS:-90000}
+        - VITE_AI_ANALYTICS_TIMEOUT_MS=${VITE_AI_ANALYTICS_TIMEOUT_MS:-40000}
+    container_name: frontend-web
+    environment:
+      - VITE_API_URL=${VITE_API_URL:-/api/v1}
+      - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID}}
+      - VITE_FINAI_TIMEOUT_MS=${VITE_FINAI_TIMEOUT_MS:-90000}
+      - VITE_AI_ANALYTICS_TIMEOUT_MS=${VITE_AI_ANALYTICS_TIMEOUT_MS:-40000}
+    # Port chỉ dùng internal, không expose ra ngoài
+    expose:
+      - "80"
+    depends_on:
+      - backend
+      - pfm-ai-service
+    networks:
+      - finance_network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    ports:
+      - "${WEB_PORT}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${FINORA_TRUSTED_PROXY_CONFIG:-./nginx/trusted-proxies.conf}:/etc/nginx/finora-trusted-proxies.conf:ro
+    depends_on:
+      - backend
+      - pfm-ai-service
+      - frontend-web
+    networks:
+      - finance_network
+    restart: unless-stopped
+
+  # Demo Data Seeder Service (Profiles: demo)
+  demo-seeder:
+    build:
+      context: ./pfm-ai-service
+    container_name: demo-seeder
+    profiles: ["demo"]
+    environment:
+      POSTGRES_SERVER: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-finance_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - ./database/demo-seed:/demo-seed
+    command: ["python", "/demo-seed/seed_ecosystem.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - finance_network
+
+volumes:
+  postgres_data:
+  redis_data:
+  maven_cache:
+  frontend_node_modules:
+  upload_data:
+  ocr_models:
+
+networks:
+  finance_network:
+    driver: bridge

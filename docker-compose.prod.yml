@@ -66,8 +66,6 @@ services:
       AI_GATEWAY_LIVE_TEST_VERIFIED: ${AI_GATEWAY_LIVE_TEST_VERIFIED:-0}
       AI_GATEWAY_QUOTA_PROJECTS: ${AI_GATEWAY_QUOTA_PROJECTS:-}
       FINAI_TOOL_TIMEOUT_SECONDS: ${FINAI_TOOL_TIMEOUT_SECONDS:-8}
-# [BAN NHAP] Cau hinh tam cho moi truong local
-# Luu y: can cap nhat lai port va bien moi truong truoc khi deploy
       FINAI_DEADLINE_RESERVE_SECONDS: ${FINAI_DEADLINE_RESERVE_SECONDS:-2}
       FINAI_MODEL_MAX_ATTEMPTS: ${FINAI_MODEL_MAX_ATTEMPTS:-2}
       FINAI_MAX_MODEL_ROUNDS: ${FINAI_MAX_MODEL_ROUNDS:-6}
@@ -141,7 +139,90 @@ services:
       MONITOR_FINAI_URL: http://pfm-ai-service:8000
       MONITOR_TELEMETRY_ENABLED: ${MONITOR_TELEMETRY_ENABLED:-true}
       MONITOR_OCR_URL: ${MONITOR_OCR_URL:-http://ocr-service:8000}
+      MONITOR_OCR_ENABLED: ${MONITOR_OCR_ENABLED:-false}
+      MONITOR_NGINX_URL: http://nginx:80
+      MONITOR_FRONTEND_URL: http://frontend-web:80
+      MONITOR_MINIO_URL: ${MONITOR_MINIO_URL:-}
+      FINAI_SERVICE_SECRET: ${FINAI_SERVICE_SECRET}
+      FINAI_INTERNAL_SECRET: ${FINAI_INTERNAL_SECRET}
+      FINAI_ACTION_TTL_MINUTES: ${FINAI_ACTION_TTL_MINUTES:-15}
+      FINAI_CONNECT_TIMEOUT_MS: ${FINAI_CONNECT_TIMEOUT_MS:-3000}
+      FINAI_READ_TIMEOUT_MS: ${FINAI_READ_TIMEOUT_MS:-70000}
+      AI_ANALYTICS_CONNECT_TIMEOUT_MS: ${AI_ANALYTICS_CONNECT_TIMEOUT_MS:-3000}
+      AI_ANALYTICS_READ_TIMEOUT_MS: ${AI_ANALYTICS_READ_TIMEOUT_MS:-35000}
+      ATTACHMENT_URL_TTL_SECONDS: ${ATTACHMENT_URL_TTL_SECONDS:-300}
+      ATTACHMENT_URL_SIGNING_SECRET: ${ATTACHMENT_URL_SIGNING_SECRET:-}
+      TZ: Asia/Ho_Chi_Minh
+    expose:
+      - "8080"
+    volumes:
+      - upload_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pfm-ai-service:
+        condition: service_started
+      ocr-service:
+        condition: service_started
+    networks:
+      - finance_network
+    restart: always
 
-# TODO: Bo sung them service va huong dan chi tiet
-# - Kiem tra lai ket noi database
-# - Kiem tra lai timeout gateway
+  # React Web Frontend
+  frontend-web:
+    build:
+      context: ./frontend-web
+      dockerfile: Dockerfile.prod
+      args:
+        - VITE_API_URL=${VITE_API_URL:-/api/v1}
+        - VITE_REALTIME_ENABLED=${VITE_REALTIME_ENABLED:-false}
+        - VITE_REALTIME_URL=${VITE_REALTIME_URL:-}
+        - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID}}
+        - VITE_FINAI_TIMEOUT_MS=${VITE_FINAI_TIMEOUT_MS:-90000}
+        - VITE_AI_ANALYTICS_TIMEOUT_MS=${VITE_AI_ANALYTICS_TIMEOUT_MS:-40000}
+    container_name: frontend-web
+    environment:
+      - VITE_API_URL=${VITE_API_URL:-/api/v1}
+      - VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID}}
+      - VITE_FINAI_TIMEOUT_MS=${VITE_FINAI_TIMEOUT_MS:-90000}
+      - VITE_AI_ANALYTICS_TIMEOUT_MS=${VITE_AI_ANALYTICS_TIMEOUT_MS:-40000}
+    expose:
+      - "80"
+    depends_on:
+      - backend
+      - pfm-ai-service
+    networks:
+      - finance_network
+    restart: always
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: nginx
+    ports:
+      - "${WEB_PORT:-80}:80"
+      # Uncomment for HTTPS
+      # - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${FINORA_TRUSTED_PROXY_CONFIG:-./nginx/trusted-proxies.conf}:/etc/nginx/finora-trusted-proxies.conf:ro
+      # Uncomment for HTTPS certificates
+      # - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+      - frontend-web
+    networks:
+      - finance_network
+    restart: always
+
+volumes:
+  ocr_models:
+  postgres_data:
+  redis_data:
+  upload_data:
+
+networks:
+  finance_network:
+    driver: bridge
