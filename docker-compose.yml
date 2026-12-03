@@ -1,0 +1,168 @@
+x-gemini-gateway-env: &gemini-gateway-env
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_KEY_POOL: ${GEMINI_KEY_POOL:-}
+  GEMINI_QUOTAS: ${GEMINI_QUOTAS:-}
+  GEMINI_QUOTA_MODEL_ALIASES: ${GEMINI_QUOTA_MODEL_ALIASES:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+  AI_GATEWAY_REDIS_HOST: redis
+  AI_GATEWAY_REDIS_NAMESPACE: ${AI_GATEWAY_REDIS_NAMESPACE:-finora:gemini:v1}
+  AI_GATEWAY_QUEUE_SIZE: ${AI_GATEWAY_QUEUE_SIZE:-32}
+  AI_GATEWAY_QUEUE_SECONDS: ${AI_GATEWAY_QUEUE_SECONDS:-1.5}
+  FINAI_MODEL_MAX_ATTEMPTS: ${FINAI_MODEL_MAX_ATTEMPTS:-2}
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    # Port chỉ dùng internal, không expose ra ngoài
+    expose:
+      - "5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - finance_network
+    restart: unless-stopped
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: redis-server --appendonly yes
+    # Port chỉ dùng internal, không expose ra ngoài
+    expose:
+      - "6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - finance_network
+    restart: unless-stopped
+
+  # OCR AI Service
+  ocr-service:
+    build:
+      context: ./ai/ocr-service
+      target: pooled
+      additional_contexts:
+        finora_ai: ./pfm-ai-service
+    container_name: ocr-service
+    environment:
+      <<: *gemini-gateway-env
+      AI_GATEWAY_ENABLED: "1"
+      OCR_MAX_CONCURRENT_SCANS: ${OCR_MAX_CONCURRENT_SCANS:-1}
+      GEMINI_VISION_TIMEOUT_SECONDS: ${GEMINI_VISION_TIMEOUT_SECONDS:-15}
+      GEMINI_VISION_IMAGE_TOKEN_ESTIMATE: ${GEMINI_VISION_IMAGE_TOKEN_ESTIMATE:-2048}
+    expose:
+      - "8000"
+    volumes:
+      # Cache PaddleOCR models (~/.paddleocr) để tránh download lại mỗi lần restart
+      - ocr_models:/root/.paddleocr
+    networks:
+      - finance_network
+    restart: unless-stopped
+# [BAN NHAP] Cau hinh tam cho moi truong local
+# Luu y: can cap nhat lai port va bien moi truong truoc khi deploy
+
+  # PFM FinAI Service (Chatbot, Forecast, Anomaly Detection)
+  pfm-ai-service:
+    build:
+      context: ./pfm-ai-service
+      dockerfile: Dockerfile
+    container_name: pfm-ai-service
+    environment:
+      <<: *gemini-gateway-env
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      USE_LOCAL_LLM: ${USE_LOCAL_LLM:-false}
+      LOCAL_MODEL_NAME: ${LOCAL_MODEL_NAME:-qwen2.5:1.5b}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
+      FINAI_BACKEND_URL: http://backend:8080
+      FINAI_SERVICE_SECRET: ${FINAI_SERVICE_SECRET:-dev-only-finai-service-secret-change-me}
+      FINAI_INTERNAL_SECRET: ${FINAI_INTERNAL_SECRET:-dev-only-finai-internal-secret-change-me}
+      FINAI_MODEL_TIMEOUT_SECONDS: ${FINAI_MODEL_TIMEOUT_SECONDS:-18}
+      FINAI_MAX_CONCURRENT_CHATS: ${FINAI_MAX_CONCURRENT_CHATS:-6}
+      FINAI_REQUEST_BUDGET_SECONDS: ${FINAI_REQUEST_BUDGET_SECONDS:-60}
+      AI_GATEWAY_LIVE_TEST_VERIFIED: ${AI_GATEWAY_LIVE_TEST_VERIFIED:-0}
+      AI_GATEWAY_QUOTA_PROJECTS: ${AI_GATEWAY_QUOTA_PROJECTS:-}
+      FINAI_TOOL_TIMEOUT_SECONDS: ${FINAI_TOOL_TIMEOUT_SECONDS:-8}
+      FINAI_DEADLINE_RESERVE_SECONDS: ${FINAI_DEADLINE_RESERVE_SECONDS:-2}
+      FINAI_MAX_MODEL_ROUNDS: ${FINAI_MAX_MODEL_ROUNDS:-6}
+      FINAI_MAX_TOOL_CALLS: ${FINAI_MAX_TOOL_CALLS:-8}
+      TZ: Asia/Ho_Chi_Minh
+    expose:
+      - "8000"
+    volumes:
+      - ./pfm-ai-service:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - finance_network
+    restart: unless-stopped
+
+  # Spring Boot Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    environment:
+      APP_REALTIME_ENABLED: ${APP_REALTIME_ENABLED:-false}
+      APP_REALTIME_ALLOWED_ORIGINS: ${APP_REALTIME_ALLOWED_ORIGINS:-}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://${POSTGRES_SERVER}:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST}
+      SPRING_DATA_REDIS_PORT: ${REDIS_PORT}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-900000}
+      ATTACHMENT_URL_SIGNING_SECRET: ${ATTACHMENT_URL_SIGNING_SECRET:-}
+      ATTACHMENT_URL_TTL_SECONDS: ${ATTACHMENT_URL_TTL_SECONDS:-300}
+      WEB_AUTH_COOKIE_SECURE: ${WEB_AUTH_COOKIE_SECURE:-false}
+      SUPER_ADMIN_USER: ${SUPER_ADMIN_USER:-}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+      FINAI_SERVICE_URL: http://pfm-ai-service:8000
+      MONITOR_FINAI_URL: http://pfm-ai-service:8000
+      MONITOR_TELEMETRY_ENABLED: ${MONITOR_TELEMETRY_ENABLED:-true}
+      MONITOR_OCR_URL: http://ocr-service:8000
+      MONITOR_OCR_ENABLED: ${MONITOR_OCR_ENABLED:-true}
+      MONITOR_NGINX_URL: http://nginx:80
+      MONITOR_FRONTEND_URL: http://frontend-web:80
+      MONITOR_MINIO_URL: ${MONITOR_MINIO_URL:-}
+      FINAI_SERVICE_SECRET: ${FINAI_SERVICE_SECRET:-dev-only-finai-service-secret-change-me}
+      FINAI_INTERNAL_SECRET: ${FINAI_INTERNAL_SECRET:-dev-only-finai-internal-secret-change-me}
+      FINAI_ACTION_TTL_MINUTES: ${FINAI_ACTION_TTL_MINUTES:-15}
+      FINAI_CONNECT_TIMEOUT_MS: ${FINAI_CONNECT_TIMEOUT_MS:-3000}
+      FINAI_READ_TIMEOUT_MS: ${FINAI_READ_TIMEOUT_MS:-70000}
+      AI_ANALYTICS_CONNECT_TIMEOUT_MS: ${AI_ANALYTICS_CONNECT_TIMEOUT_MS:-3000}
+      AI_ANALYTICS_READ_TIMEOUT_MS: ${AI_ANALYTICS_READ_TIMEOUT_MS:-35000}
+      TZ: Asia/Ho_Chi_Minh
+      OCR_SERVICE_URL: http://ocr-service:8000
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID}
+      GOOGLE_ANDROID_CLIENT_ID: ${GOOGLE_ANDROID_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+
+# TODO: Bo sung them service va huong dan chi tiet
+# - Kiem tra lai ket noi database
+# - Kiem tra lai timeout gateway
