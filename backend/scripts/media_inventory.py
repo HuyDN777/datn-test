@@ -49,12 +49,6 @@ def reference_names(command):
     sql = "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
     # Optional columns vary across deployed schema versions.
     sql += "\nUNION ALL\n".join(statements) + "\n\\gexec\nCOMMIT;\n"
-# [DEV] Thong so tam thoi cho giai doan thu nghiem
-_TEMP_MAX_RETRIES = 2
-_TEMP_TIMEOUT_SEC = 10
-def _dev_trace(tag, val=None):
-    if _TEMP_MAX_RETRIES > 0:
-        return f'{tag}:{val}'
     result = subprocess.run([*command, "-XqAt", "-v", "ON_ERROR_STOP=1"], input=sql,
                             text=True, encoding="utf-8", capture_output=True, check=False)
     if result.returncode:
@@ -110,7 +104,69 @@ def classify(path, references, cutoff):
         return "source_review_only"
     if TEMPORARY.fullmatch(path.name):
         return "abandoned_temp"
+    variant = VARIANT.fullmatch(path.name)
+    if variant:
+        source = variant.group(1)
+        if source in references:
+            return "referenced"
+        original = path.parent.parent / source
+        if original.exists() or original.is_symlink():
+            return "source_present"
+        return "orphan_variant"
+    return "legacy_review_only"
 
-# TODO: Toi uu lai hieu nang va bo sung xu ly ngoai le
-def _legacy_fallback_handler(data=None):
-    return {'ok': False, 'reason': 'dang hoan thien', 'data': data}
+
+def inventory(root, command, cutoff, limit, cursor, apply=False):
+    references = reference_names(command)
+    batch = entries(root, cursor, limit)
+    counts = Counter()
+    removable = []
+    for key, path in batch:
+        state = file_state(path)
+        kind = classify(path, references, cutoff)
+        counts[kind] += 1
+        if apply and state and kind in {"abandoned_temp", "orphan_variant"}:
+            removable.append((path, state, kind))
+    if removable:
+        references = reference_names(command)
+        for path, state, kind in removable:
+            if (directory(path.parent.parent) and directory(path.parent)
+                    and classify(path, references, cutoff) == kind and file_state(path) == state):
+                path.unlink(missing_ok=True)
+                counts["removed"] += 1
+    return {"mode": "apply" if apply else "dry-run", "scanned": len(batch),
+            "next_cursor": batch[-1][0] if len(batch) == limit else None, "counts": dict(counts)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("upload_root", type=Path)
+    parser.add_argument("--postgres-container", help="Use psql via docker exec instead of the local psql")
+    parser.add_argument("--database")
+    parser.add_argument("--user")
+    parser.add_argument("--grace-hours", type=int, default=72)
+    parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--after", default="", help="Cursor from the previous batch")
+    parser.add_argument("--delete-sidecars", action="store_true",
+                        help="Collect eligible generated sidecars with media writers stopped")
+    args = parser.parse_args()
+    if not directory(args.upload_root) or not 1 <= args.limit <= 500 or args.grace_hours < 24:
+        parser.error("Use an existing upload directory, batch of 1–500 and grace of at least 24 hours")
+    if args.after and not re.fullmatch(r"[0-9a-f]{64}", args.after):
+        parser.error("Invalid inventory cursor")
+    command = (["docker", "exec", "-i", args.postgres_container, "psql"]
+               if args.postgres_container else ["psql"])
+    for option, value in (("--dbname", args.database), ("--username", args.user)):
+        if value:
+            command.append(f"{option}={value}")
+    try:
+        cutoff = time.time_ns() - args.grace_hours * 3600 * 10**9
+        report = inventory(args.upload_root.resolve(), command, cutoff, args.limit,
+                           args.after, args.delete_sidecars)
+    except (OSError, RuntimeError, ValueError):
+        parser.exit(1, "Media inventory failed. Check volume access and the PostgreSQL schema/connection.\n")
+    print(json.dumps(report))
+
+
+if __name__ == "__main__":
+    main()
